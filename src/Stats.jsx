@@ -67,3 +67,21 @@ export default function Stats({ supabase }) {
         {s.days.length > 0 && (
           <div className="line">
             <small>{short(s.days[0].date)}</small>
+            <small>Maximum : {max} par jour</small>
+            <small>{short(s.days[s.days.length - 1].date)}</small>
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <h2>Clients les plus fidèles</h2>
+        {s.top.length === 0 && <p>Aucune commande pour l’instant.</p>}
+        {s.top.map(c => (
+          <div className="line" key={c.id}><span>{c.name}</span><span>{c.orders} commandes</span></div>
+        ))}
+      </div>
+
+      <button type="button" onClick={load}>Actualiser</button>
+    </section>
+  )
+}
