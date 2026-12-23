@@ -1156,6 +1156,20 @@ function App() {
               </div>
             )}
 
+            {staff?.role === 'admin' && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setError('')
+                  setSuccess('')
+                  setView('admin')
+                }}
+              >
+                ACCÉDER AU TABLEAU DE BORD ADMINISTRATEUR
+              </button>
+            )}
+
             <button
               type="button"
               className="logout-button"
