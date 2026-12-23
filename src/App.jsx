@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
 import { QRCodeSVG } from 'qrcode.react'
-import { Html5QrcodeScanner } from 'html5-qrcode'
+import { Html5Qrcode } from 'html5-qrcode'
 import AdminPlus from './AdminPlus'
 
 const rewardLabel = tier =>
@@ -36,6 +36,7 @@ function App() {
   const [phone, setPhone] = useState('')
   const [dateOfBirth, setDateOfBirth] = useState('')
   const [consent, setConsent] = useState(false)
+  const [rememberMe, setRememberMe] = useState(false)
   const [card, setCard] = useState(null)
   const [clientLoading, setClientLoading] = useState(false)
   const [clientMode, setClientMode] = useState('register')
@@ -219,7 +220,11 @@ function App() {
         throw new Error('Votre carte a été créée, mais elle ne peut pas être chargée.')
       }
 
-      localStorage.setItem('pasta_go_access_token', token)
+      if (rememberMe) {
+        localStorage.setItem('pasta_go_access_token', token)
+      } else {
+        localStorage.removeItem('pasta_go_access_token')
+      }
       setCard(data)
       setFirstName('')
       setPhone('')
@@ -270,7 +275,11 @@ function App() {
       if (cardError) throw cardError
       if (!data?.first_name) throw new Error('Carte introuvable.')
 
-      localStorage.setItem('pasta_go_access_token', token)
+      if (rememberMe) {
+        localStorage.setItem('pasta_go_access_token', token)
+      } else {
+        localStorage.removeItem('pasta_go_access_token')
+      }
       setCard(data)
       setPhone('')
       setDateOfBirth('')
@@ -460,47 +469,65 @@ function App() {
     }
   }
 
-  // Scanner QR avec caméra
+  // Scanner QR : démarrage direct avec la caméra arrière
   useEffect(() => {
     if (!scannerActive || view !== 'cashier' || cashierCard) {
       return
     }
 
     let scanner
+    let disposed = false
     let alreadyScanned = false
 
-    try {
-      scanner = new Html5QrcodeScanner(
-        'qr-reader',
-        {
-          fps: 10,
-          qrbox: { width: 230, height: 230 },
-          aspectRatio: 1
-        },
-        false
-      )
+    async function startScanner() {
+      try {
+        scanner = new Html5Qrcode('qr-reader')
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: { width: 230, height: 230 },
+            aspectRatio: 1
+          },
+          async (decodedText) => {
+            if (alreadyScanned || disposed) return
+            alreadyScanned = true
 
-      scanner.render(async (decodedText) => {
-        if (alreadyScanned) return
-        alreadyScanned = true
+            try {
+              await scanner.stop()
+              scanner.clear()
+            } catch (err) {
+              console.warn('Arrêt du scanner :', err)
+            }
 
-        try {
-          await scanner.clear()
-        } catch (err) {
-          console.warn(err)
+            if (!disposed) await handleQrScan(decodedText)
+          },
+          () => {}
+        )
+
+        if (disposed && scanner.isScanning) {
+          await scanner.stop()
+          scanner.clear()
         }
-
-        await handleQrScan(decodedText)
-      }, () => {})
-    } catch (err) {
-      console.error('Scanner :', err)
-      setError('Impossible de démarrer la caméra.')
-      setScannerActive(false)
+      } catch (err) {
+        console.error('Scanner :', err)
+        if (!disposed) {
+          setError('Impossible de démarrer la caméra arrière. Vérifiez les autorisations du navigateur.')
+          setScannerActive(false)
+        }
+      }
     }
 
+    startScanner()
+
     return () => {
-      if (scanner) {
-        scanner.clear().catch(() => {})
+      disposed = true
+      if (scanner?.isScanning) {
+        scanner.stop()
+          .then(() => scanner.clear())
+          .catch(() => {})
+      } else if (scanner) {
+        try { scanner.clear() } catch {}
       }
     }
   }, [scannerActive, view, cashierCard])
@@ -672,6 +699,15 @@ function App() {
                     onChange={e => setDateOfBirth(e.target.value)}
                   />
 
+                  <label className="consent-label">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={e => setRememberMe(e.target.checked)}
+                    />
+                    <span>Se souvenir de moi sur cet appareil</span>
+                  </label>
+
                   {clientMode === 'register' && (
                     <label className="consent-label">
                       <input
@@ -717,7 +753,7 @@ function App() {
                   </button>
 
                   <p className="small-note">
-                    Votre carte sera conservée automatiquement sur cet appareil.
+                    Cochez « Se souvenir de moi » pour retrouver automatiquement votre carte lors de votre prochaine visite sur cet appareil.
                   </p>
 
                   <button
