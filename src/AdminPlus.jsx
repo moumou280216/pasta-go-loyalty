@@ -7,11 +7,21 @@ const day = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Afr
 const time = (d) => (d ? new Date(d).toLocaleString("fr-FR", { timeZone: "Africa/Tunis" }) : "-");
 const reward = (r) => (r.type === "free_dish" ? "Plat offert" : `Remise de ${r.percent} %`);
 
+const whatsappNumber = (value) => {
+  let number = String(value ?? "").replace(/\D/g, "");
+  if (number.startsWith("00")) number = number.slice(2);
+  // Numéros tunisiens saisis localement : 8 chiffres ou 0 + 8 chiffres.
+  if (number.length === 8) number = `216${number}`;
+  else if (number.length === 9 && number.startsWith("0")) number = `216${number.slice(1)}`;
+  return number;
+};
+
 const css = `
 .ap{color:#2b1a10;background:#FFF8EC;padding:16px;max-width:760px;margin:auto}
 .ap button{border:1px solid #F26B1D;background:#fff;color:#2b1a10;padding:8px 12px;border-radius:6px;cursor:pointer}
 .ap button.on,.ap button.go{background:#F26B1D;color:#fff}
-.ap input,.ap select{padding:8px;border:1px solid #c9b8a6;border-radius:6px;min-width:0;background:#fff;color:#2b1a10}
+.ap input,.ap select,.ap textarea{padding:8px;border:1px solid #c9b8a6;border-radius:6px;min-width:0;background:#fff;color:#2b1a10}
+.ap textarea{width:100%;box-sizing:border-box;min-height:110px;font:inherit}
 .ap .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #eadcc8}
 .ap .grow{flex:1}
 .ap .msg{padding:10px;border-left:4px solid #F26B1D;background:#fff}
@@ -98,10 +108,16 @@ function Clients({ rpc }) {
 function Card({ id, rpc, back }) {
   const [d, setD] = useState(null);
   const [f, setF] = useState(null);
+  const [whatsAppTemplate, setWhatsAppTemplate] = useState("relance");
+  const [whatsAppText, setWhatsAppText] = useState("");
 
   const load = useCallback(async () => {
     const { ok, data } = await rpc("admin_client_card", { p_id: id });
-    if (ok && data) { setD(data); setF(data.client); }
+    if (ok && data) {
+      setD(data);
+      setF(data.client);
+      setWhatsAppText((current) => current || `Bonjour ${data.client.first_name},\n\nCela fait quelque temps que nous ne vous avons pas vu chez Pasta Go ! Nous serions ravis de vous retrouver bientôt. À très vite !\n\nPasta Go — More pasta. Less drama.`);
+    }
   }, [rpc, id]);
   useEffect(() => { load(); }, [load]);
 
@@ -120,6 +136,25 @@ function Card({ id, rpc, back }) {
   if (!d) return <button onClick={back}>Retour à la liste</button>;
   const c = d.client;
   const last = d.orders.find((o) => !o.cancelled);
+  const waNumber = whatsappNumber(c.phone);
+  const waTemplates = {
+    relance: `Bonjour ${c.first_name},\n\nCela fait quelque temps que nous ne vous avons pas vu chez Pasta Go ! Nous serions ravis de vous retrouver bientôt. À très vite !\n\nPasta Go — More pasta. Less drama.`,
+    offre: `Bonjour ${c.first_name},\n\nUne bonne nouvelle de la part de Pasta Go ! Nous avons une offre spéciale à vous faire découvrir : [décrire l'offre].\n\nAu plaisir de vous accueillir !\nPasta Go — More pasta. Less drama.`,
+    anniversaire: `Joyeux anniversaire ${c.first_name} ! 🎉\n\nToute l'équipe Pasta Go vous souhaite une très belle journée. Nous espérons vous retrouver bientôt pour partager de bonnes pâtes !\n\nPasta Go — More pasta. Less drama.`,
+  };
+  const openWhatsApp = () => {
+    const number = whatsappNumber(c.phone);
+    if (!number || number.length < 8 || number.length > 15) {
+      window.alert("Le numéro de téléphone de ce client semble invalide. Vérifiez-le dans sa fiche.");
+      return;
+    }
+    if (!whatsAppText.trim()) {
+      window.alert("Saisissez un message avant d'ouvrir WhatsApp.");
+      return;
+    }
+    const url = `https://wa.me/${number}?text=${encodeURIComponent(whatsAppText.trim())}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
   const field = (key, label, type = "text") => (
     <label>{label}<br />
       <input type={type} value={f[key] ?? ""} onChange={(e) => setF({ ...f, [key]: e.target.value })} />
@@ -150,6 +185,43 @@ function Card({ id, rpc, back }) {
           if (ok) back();
         }}>Supprimer le client</button>
       </div>
+
+      <h3>Contacter ce client sur WhatsApp</h3>
+      <p>Choisissez un modèle, personnalisez le texte, puis ouvrez WhatsApp pour vérifier et envoyer le message.</p>
+      <div className="row">
+        <label>
+          Modèle de message<br />
+          <select
+            value={whatsAppTemplate}
+            onChange={(e) => {
+              const value = e.target.value;
+              setWhatsAppTemplate(value);
+              setWhatsAppText(waTemplates[value] || "");
+            }}
+          >
+            <option value="relance">Relance client</option>
+            <option value="offre">Offre / bon plan</option>
+            <option value="anniversaire">Joyeux anniversaire</option>
+            <option value="custom">Message personnalisé</option>
+          </select>
+        </label>
+      </div>
+      <textarea
+        aria-label="Message WhatsApp"
+        placeholder="Votre message WhatsApp..."
+        value={whatsAppText}
+        onChange={(e) => {
+          setWhatsAppTemplate("custom");
+          setWhatsAppText(e.target.value);
+        }}
+      />
+      <div className="row">
+        <span className="grow">Destinataire : {c.phone || "Numéro manquant"}</span>
+        <button className="go" onClick={openWhatsApp} disabled={!waNumber}>
+          Ouvrir WhatsApp
+        </button>
+      </div>
+      <p className="msg">L'envoi n'est pas automatique : WhatsApp s'ouvre avec le message prérempli. Vous devez vérifier puis appuyer sur Envoyer.</p>
 
       <h3>Récompenses</h3>
       {d.rewards.length === 0 && <p>Aucune récompense pour l'instant.</p>}
