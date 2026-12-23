@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 
 const css = `
-.st{color:#2b1a10;background:#FFF8EC;padding:16px}
-.st h2{margin:20px 0 8px;font-size:18px}
-.st .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-.st .kpi{background:#fff;border:1px solid #eadcc8;border-radius:8px;padding:10px}
-.st .kpi strong{display:block;font-size:26px;color:#c9500c}
-.st .bars{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid #c9b8a6}
-.st .bars span{flex:1;background:#F26B1D;border-radius:2px 2px 0 0}
-.st .line{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eadcc8}
-.st button{width:auto;margin:12px 0 0;padding:8px 12px}
+.st{color:#20352a;background:#f5f8f5;padding:16px;margin-top:12px;border-radius:18px;text-align:left}
+.st h2{margin:0 0 14px;font-size:17px;color:#20352a}
+.st .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.st .kpi{display:flex;flex-direction:column;align-items:flex-start;background:#fff;border:1px solid #e9efea;border-radius:17px;padding:16px;box-shadow:0 5px 18px rgba(30,65,43,.04)}
+.st .icon{display:grid;place-items:center;width:36px;height:36px;margin-bottom:12px;border-radius:11px;font-size:18px}
+.st .green{background:#e7f4eb;color:#176b45}
+.st .orange{background:#fff0e3;color:#e98232}
+.st .label{color:#6f7e74;font-size:12px;font-weight:600}
+.st .kpi strong{margin-top:4px;font-size:28px;line-height:1.2}
+.st .panel{margin-top:16px;padding:18px;background:#fff;border:1px solid #e9efea;border-radius:17px}
+.st .bars{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid #dce7de}
+.st .bars span{flex:1;background:#176b45;border-radius:3px 3px 0 0}
+.st .line{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #edf1ed;font-size:13px}
+.st button{margin-top:14px;padding:10px 14px;border:1px solid #dce7de;border-radius:10px;background:#fff;color:#176b45;font-weight:700;cursor:pointer}
 `
 
 const short = d => d.split('-').reverse().slice(0, 2).join('/')
@@ -30,42 +35,35 @@ export default function Stats({ supabase }) {
 
   const max = Math.max(1, ...s.days.map(x => x.count))
   const kpis = [
-    ['Commandes aujourd’hui', s.orders_today],
-    ['Commandes cette semaine', s.orders_week],
-    ['Commandes ce mois', s.orders_month],
-    ['Clients inscrits', s.clients_total],
-    ['Nouveaux clients ce mois', s.clients_month],
-    ['Récompenses disponibles', s.rewards_available],
-    ['Récompenses utilisées', s.rewards_used]
+    ['Commandes aujourd’hui', s.orders_today, '🍝', 'green'],
+    ['Commandes cette semaine', s.orders_week, '📅', 'orange'],
+    ['Commandes ce mois', s.orders_month, '📈', 'green'],
+    ['Clients inscrits', s.clients_total, '👥', 'orange'],
+    ['Nouveaux clients ce mois', s.clients_month, '✨', 'green'],
+    ['Récompenses disponibles', s.rewards_available, '🎁', 'orange'],
+    ['Récompenses utilisées', s.rewards_used, '✅', 'green']
   ]
 
   return (
     <section className="st">
       <style>{css}</style>
       <div className="kpis">
-        {kpis.map(([label, value]) => (
-          <div className="kpi" key={label}><strong>{value}</strong>{label}</div>
+        {kpis.map(([label, value, icon, color]) => (
+          <div className="kpi" key={label}>
+            <span className={`icon ${color}`} aria-hidden="true">{icon}</span>
+            <span className="label">{label}</span>
+            <strong>{value}</strong>
+          </div>
         ))}
       </div>
 
-      <h2>Commandes des 30 derniers jours</h2>
-      <div className="bars" role="img" aria-label={`Maximum : ${max} commandes par jour`}>
-        {s.days.map(x => (
-          <span key={x.date} title={`${short(x.date)} : ${x.count}`} style={{ height: `${(x.count / max) * 100}%` }} />
-        ))}
-      </div>
-      <div className="line">
-        <small>{short(s.days[0].date)}</small>
-        <small>Maximum : {max} par jour</small>
-        <small>{short(s.days[s.days.length - 1].date)}</small>
-      </div>
-
-      <h2>Clients les plus fidèles</h2>
-      {s.top.length === 0 && <p>Aucune commande pour l’instant.</p>}
-      {s.top.map(c => (
-        <div className="line" key={c.id}><span>{c.name}</span><span>{c.orders} commandes</span></div>
-      ))}
-      <button type="button" onClick={load}>Actualiser</button>
-    </section>
-  )
-}
+      <div className="panel">
+        <h2>Commandes des 30 derniers jours</h2>
+        <div className="bars" role="img" aria-label={`Maximum : ${max} commandes par jour`}>
+          {s.days.map(x => (
+            <span key={x.date} title={`${short(x.date)} : ${x.count}`} style={{ height: `${(x.count / max) * 100}%` }} />
+          ))}
+        </div>
+        {s.days.length > 0 && (
+          <div className="line">
+            <small>{short(s.days[0].date)}</small>
