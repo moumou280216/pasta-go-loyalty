@@ -633,11 +633,11 @@ function App() {
               <>
                 <div className="card-heading">
                   <span className="eyebrow">
-                    YOUR DIGITAL LOYALTY CARD
+                    VOTRE CARTE DE FIDÉLITÉ DIGITALE
                   </span>
-                  <h1>Good pasta.<br />Great rewards.</h1>
+                  <h1>Mangez. Cumulez.<br />Régalez-vous.</h1>
                   <p>
-                    Créez votre carte et profitez de vos récompenses à chaque commande.
+                    À chaque commande, cumulez et débloquez des récompenses chez Pasta Go.
                   </p>
                 </div>
 

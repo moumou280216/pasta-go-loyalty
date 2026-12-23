@@ -1,181 +1,317 @@
-/* Pasta Go — Street Food Club visual layer */
+
+/* =========================================
+   PASTA GO — STREET FOOD CLUB
+   Interface pleine largeur
+========================================= */
+
 :root {
   --pg-orange: #f26b1d;
-  --pg-cream: #fff8ec;
-  --pg-ink: #211b17;
+  --pg-orange-dark: #c94d0d;
+  --pg-cream: #fff5e8;
   --pg-paper: #fffdf8;
+  --pg-ink: #211b17;
+  --pg-muted: #786f66;
   --pg-line: #ead9c4;
 }
 
-html, body, #root { min-height: 100%; }
-body {
-  margin: 0;
-  color: var(--pg-ink);
-  background-color: #f7efe3 !important;
-  background-image:
-    radial-gradient(circle at 8% 12%, rgba(242,107,29,.10) 0 5px, transparent 6px),
-    radial-gradient(circle at 92% 26%, rgba(33,27,23,.08) 0 4px, transparent 5px),
-    linear-gradient(135deg, transparent 0 47%, rgba(242,107,29,.045) 47% 53%, transparent 53% 100%);
-  background-size: 46px 46px, 58px 58px, 84px 84px;
+* {
+  box-sizing: border-box;
 }
 
-/* Main app panel */
+html, body, #root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  color: var(--pg-ink);
+  background: var(--pg-cream);
+  font-family: Arial, Helvetica, sans-serif;
+  overflow-x: hidden;
+}
+
+/* APPLICATION PLEINE LARGEUR */
+
 main.app {
-  position: relative;
-  isolation: isolate;
-  box-sizing: border-box;
-  width: min(100% - 32px, 680px) !important;
+  width: 100% !important;
+  max-width: none !important;
   min-height: 100vh;
-  margin: 0 auto !important;
-  padding: 26px 24px 20px !important;
-  background: var(--pg-paper) !important;
-  border-left: 1px solid rgba(72,45,25,.08);
-  border-right: 1px solid rgba(72,45,25,.08);
-  box-shadow: 0 0 45px rgba(67,42,20,.10);
+  margin: 0 !important;
+  padding: 24px clamp(16px, 4vw, 55px) !important;
+  background:
+    radial-gradient(circle at 5% 10%, rgba(242,107,29,.09), transparent 25%),
+    radial-gradient(circle at 95% 90%, rgba(242,107,29,.08), transparent 25%),
+    var(--pg-cream) !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
-main.app::before, main.app::after {
-  content: '';
-  position: fixed;
-  z-index: 3;
-  width: 120px;
-  height: 120px;
-  pointer-events: none;
-  opacity: .95;
-  background-image: repeating-conic-gradient(var(--pg-ink) 0% 25%, var(--pg-cream) 0% 50%);
-  background-size: 24px 24px;
-  border: 5px solid var(--pg-orange);
-  border-radius: 18px;
-  transform: rotate(-9deg);
-}
-main.app::before { left: max(18px, calc((100vw - 920px)/2)); top: 17vh; }
-main.app::after { right: max(18px, calc((100vw - 920px)/2)); bottom: 12vh; transform: rotate(8deg); }
+
+/* CONTENU PRINCIPAL */
 
 .loyalty-card {
-  border-radius: 25px !important;
-  background: var(--pg-cream) !important;
-  border: 1px solid #f0dfc8 !important;
-  box-shadow: 0 12px 30px rgba(70,43,22,.08) !important;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: clamp(18px, 3vw, 38px);
+  background: var(--pg-paper) !important;
+  border: 2px solid var(--pg-ink) !important;
+  border-radius: 22px !important;
+  box-shadow: 8px 8px 0 var(--pg-ink) !important;
   overflow: hidden;
 }
-.brand {
-  position: relative;
-  padding: 20px 18px 16px !important;
-  border-bottom: 2px dashed rgba(33,27,23,.17);
-}
-.brand-name {
-  font-weight: 950 !important;
-  letter-spacing: -1.8px !important;
-  text-transform: uppercase;
-  color: var(--pg-orange) !important;
-  text-shadow: 2px 2px 0 var(--pg-ink);
-}
-.brand-tag { letter-spacing: 2.2px !important; font-weight: 800 !important; }
-.card-heading { margin-bottom: 18px; }
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  padding: 5px 10px;
-  border-radius: 5px;
-  background: var(--pg-ink);
-  color: white !important;
-  font-weight: 850 !important;
-  letter-spacing: 1.5px !important;
-}
-.login, .client-summary {
-  border-radius: 18px !important;
-  border: 1px solid var(--pg-line) !important;
-  background: rgba(255,255,255,.82) !important;
-  padding: 18px !important;
-}
-main.app input, main.app select, main.app textarea {
-  border: 1.5px solid #d9c5ad !important;
-  border-radius: 11px !important;
-  background: #fff !important;
-  color: var(--pg-ink) !important;
-  min-height: 44px;
-}
-main.app input:focus, main.app select:focus, main.app textarea:focus {
-  outline: 3px solid rgba(242,107,29,.18) !important;
-  border-color: var(--pg-orange) !important;
-}
-main.app button {
-  border: 1.5px solid var(--pg-orange) !important;
-  border-radius: 12px !important;
-  background: var(--pg-orange) !important;
-  color: #fff !important;
-  font-weight: 800 !important;
-  letter-spacing: .15px;
-  box-shadow: 0 4px 0 #b84b0d;
-  transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
-}
-main.app button:hover { filter: brightness(1.04); transform: translateY(-1px); box-shadow: 0 5px 0 #b84b0d; }
-main.app button:active { transform: translateY(2px); box-shadow: 0 1px 0 #b84b0d; }
-main.app button:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
-main.app button.secondary-button, main.app button.logout-button {
-  background: #fff !important;
-  color: var(--pg-ink) !important;
-  border-color: var(--pg-ink) !important;
-  box-shadow: 0 4px 0 rgba(33,27,23,.18);
-}
-.stamps { gap: 9px !important; }
-.stamp { border-radius: 14px !important; border: 1px dashed #d5bda1 !important; }
-.qr-container { border: 2px dashed var(--pg-orange) !important; border-radius: 18px !important; background: white !important; }
-.reward-row { border-radius: 12px !important; }
-.error-message, .success-message { border-radius: 10px !important; padding: 12px !important; }
-main.app footer { padding-top: 22px; font-weight: 800; letter-spacing: 1.8px; }
 
-/* Administration, cashier tools and Stats inherit the same visual identity */
+/* IDENTITÉ PASTA GO */
+
+.brand {
+  text-align: center;
+  padding: 20px 12px 26px !important;
+  margin-bottom: 28px;
+  border-bottom: 3px solid var(--pg-ink);
+  position: relative;
+}
+
+.brand-name {
+  color: var(--pg-orange) !important;
+  font-size: clamp(42px, 7vw, 76px) !important;
+  font-weight: 1000 !important;
+  line-height: 1;
+  letter-spacing: -3px !important;
+  text-transform: uppercase;
+  text-shadow: 3px 3px 0 var(--pg-ink);
+}
+
+.brand-tag {
+  color: var(--pg-ink) !important;
+  font-size: 12px !important;
+  font-weight: 900 !important;
+  letter-spacing: 3px !important;
+  text-transform: uppercase;
+  margin-top: 12px;
+}
+
+.brand::after {
+  content: "PASTA • GO • CLUB";
+  display: inline-block;
+  margin-top: 18px;
+  padding: 8px 16px;
+  color: white;
+  background: var(--pg-ink);
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+/* TITRES */
+
+.card-heading {
+  margin-bottom: 24px;
+}
+
+.card-heading h1,
+.card-heading h2,
+.card-heading h3 {
+  color: var(--pg-ink);
+  font-weight: 900;
+}
+
+.eyebrow {
+  display: inline-block;
+  padding: 7px 13px;
+  color: white !important;
+  background: var(--pg-orange) !important;
+  border-radius: 5px;
+  font-size: 11px !important;
+  font-weight: 900 !important;
+  letter-spacing: 1.5px !important;
+  text-transform: uppercase;
+  transform: rotate(-1deg);
+}
+
+/* BLOCS CLIENT ET CONNEXION */
+
+.login,
+.client-summary {
+  width: 100%;
+  padding: clamp(18px, 3vw, 30px) !important;
+  background: white !important;
+  border: 2px solid var(--pg-line) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 7px 20px rgba(33,27,23,.05);
+}
+
+/* CHAMPS */
+
+main.app input,
+main.app select,
+main.app textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 15px !important;
+  color: var(--pg-ink) !important;
+  background: white !important;
+  border: 2px solid #ddc9b1 !important;
+  border-radius: 11px !important;
+  font: inherit;
+  outline: none;
+}
+
+main.app input:focus,
+main.app select:focus,
+main.app textarea:focus {
+  border-color: var(--pg-orange) !important;
+  box-shadow: 0 0 0 3px rgba(242,107,29,.15);
+}
+
+/* BOUTONS */
+
+main.app button {
+  min-height: 44px;
+  padding: 12px 18px !important;
+  color: white !important;
+  background: var(--pg-orange) !important;
+  border: 2px solid var(--pg-orange) !important;
+  border-radius: 10px !important;
+  font-weight: 900 !important;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--pg-orange-dark);
+  transition: .15s ease;
+}
+
+main.app button:hover {
+  filter: brightness(1.06);
+  transform: translateY(-2px);
+}
+
+main.app button:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+main.app button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+main.app button.secondary-button,
+main.app button.logout-button {
+  color: var(--pg-ink) !important;
+  background: white !important;
+  border-color: var(--pg-ink) !important;
+  box-shadow: 0 3px 0 var(--pg-ink);
+}
+
+/* FIDÉLITÉ */
+
+.stamps {
+  gap: 10px !important;
+}
+
+.stamp {
+  border: 2px dashed #d5bda1 !important;
+  border-radius: 13px !important;
+}
+
+.qr-container {
+  padding: 20px;
+  background: white !important;
+  border: 2px dashed var(--pg-orange) !important;
+  border-radius: 18px !important;
+}
+
+.reward-row {
+  padding: 14px;
+  background: white;
+  border: 1px solid var(--pg-line);
+  border-radius: 12px !important;
+}
+
+.error-message,
+.success-message {
+  padding: 13px !important;
+  border-radius: 10px !important;
+}
+
+/* ADMINISTRATION ET CAISSE */
+
 main.app .ap {
+  width: 100% !important;
   max-width: none !important;
   margin: 0 !important;
-  padding: 18px !important;
+  padding: clamp(16px, 3vw, 30px) !important;
   color: var(--pg-ink) !important;
-  background: var(--pg-cream) !important;
-  border: 1px solid #f0dfc8;
-  border-radius: 22px;
-  box-shadow: 0 10px 26px rgba(70,43,22,.07);
+  background: var(--pg-paper) !important;
+  border: 2px solid var(--pg-ink) !important;
+  border-radius: 18px;
+  box-shadow: 6px 6px 0 var(--pg-ink);
 }
+
 main.app .ap .row {
-  gap: 10px !important;
-  padding: 12px 0 !important;
-  border-bottom: 1px dashed #decbb5 !important;
+  gap: 12px !important;
+  padding: 14px 0 !important;
+  border-bottom: 1px solid var(--pg-line) !important;
 }
+
 main.app .ap button {
-  border-radius: 10px !important;
   padding: 10px 14px !important;
-  box-shadow: 0 3px 0 #b84b0d !important;
+  border-radius: 9px !important;
 }
-main.app .ap button.on, main.app .ap button.go {
-  background: var(--pg-orange) !important;
-  color: #fff !important;
+
+main.app .ap input,
+main.app .ap select,
+main.app .ap textarea {
+  min-height: 44px;
+  border-radius: 9px !important;
 }
-main.app .ap input, main.app .ap select, main.app .ap textarea {
-  min-height: 42px;
-  border-radius: 10px !important;
-  border: 1.5px solid #d9c5ad !important;
-  padding: 9px 11px !important;
-}
+
 main.app .ap .msg {
+  padding: 13px;
+  background: white !important;
   border-left: 5px solid var(--pg-orange) !important;
-  border-radius: 9px;
-  background: #fff !important;
+  border-radius: 8px;
 }
+
+/* PIED DE PAGE */
+
+main.app footer {
+  padding: 28px 10px 10px;
+  text-align: center;
+  color: var(--pg-muted);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+/* MOBILE */
 
 @media (max-width: 760px) {
   main.app {
-    width: 100% !important;
-    padding: 12px !important;
-    border: 0;
-    box-shadow: none;
+    padding: 10px !important;
   }
-  main.app::before, main.app::after { display: none; }
-  .loyalty-card { border-radius: 18px !important; }
-  main.app .ap { padding: 12px !important; }
-  main.app .ap .row { align-items: stretch; }
-  main.app .ap .row > * { max-width: 100%; }
+
+  .loyalty-card {
+    padding: 15px !important;
+    border-radius: 15px !important;
+    box-shadow: 4px 4px 0 var(--pg-ink) !important;
+  }
+
+  .brand-name {
+    font-size: 46px !important;
+  }
+
+  main.app .ap {
+    padding: 13px !important;
+    box-shadow: 3px 3px 0 var(--pg-ink);
+  }
+
+  main.app .ap .row {
+    flex-wrap: wrap;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  main.app button { transition: none; }
+  main.app button {
+    transition: none;
+  }
 }
