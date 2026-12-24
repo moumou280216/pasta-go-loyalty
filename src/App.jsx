@@ -66,7 +66,6 @@ function App() {
   // Roulette promotionnelle
   const [roulettePhone, setRoulettePhone] = useState('')
   const [rouletteFirstName, setRouletteFirstName] = useState('')
-  const [rouletteNeedsName, setRouletteNeedsName] = useState(false)
   const [rouletteSubscribed, setRouletteSubscribed] = useState(false)
   const [rouletteLoading, setRouletteLoading] = useState(false)
   const [rouletteResult, setRouletteResult] = useState(null)
@@ -562,11 +561,6 @@ function App() {
       return
     }
 
-    if (rouletteNeedsName && !rouletteFirstName.trim()) {
-      setError('Veuillez saisir votre prénom.')
-      return
-    }
-
     setRouletteLoading(true)
 
     try {
@@ -578,15 +572,7 @@ function App() {
         }
       )
 
-      if (spinError) {
-        if (spinError.message?.includes('Veuillez saisir votre prénom')) {
-          setRouletteNeedsName(true)
-          setError('Votre numéro ne possède pas encore de carte. Saisissez votre prénom pour continuer.')
-          return
-        }
-
-        throw spinError
-      }
+      if (spinError) throw spinError
 
       if (!data?.success || !data?.code) {
         throw new Error('Le tirage n’a pas pu être effectué.')
@@ -838,15 +824,13 @@ function App() {
                   onChange={e => setRoulettePhone(e.target.value)}
                 />
 
-                {rouletteNeedsName && (
-                  <input
-                    type="text"
-                    autoComplete="given-name"
-                    placeholder="Votre prénom"
-                    value={rouletteFirstName}
-                    onChange={e => setRouletteFirstName(e.target.value)}
-                  />
-                )}
+                <input
+                  type="text"
+                  autoComplete="given-name"
+                  placeholder="Votre prénom (facultatif)"
+                  value={rouletteFirstName}
+                  onChange={e => setRouletteFirstName(e.target.value)}
+                />
 
                 {error && (
                   <p className="error-message" role="alert">{error}</p>
