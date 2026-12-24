@@ -40,7 +40,6 @@ function App() {
   const [firstName, setFirstName] = useState('')
   const [phone, setPhone] = useState('')
   const [dateOfBirth, setDateOfBirth] = useState('')
-  const [consent, setConsent] = useState(false)
   const [card, setCard] = useState(null)
   const [clientLoading, setClientLoading] = useState(false)
   const [clientMode, setClientMode] = useState('register')
@@ -229,13 +228,7 @@ function App() {
       setError('Saisissez votre date de naissance.')
       return
     }
-
-    if (!consent) {
-      setError('Vous devez accepter le consentement pour créer votre carte.')
-      return
-    }
-
-    setClientLoading(true)
+setClientLoading(true)
 
     try {
       const { data: token, error: registerError } = await supabase.rpc(
@@ -243,9 +236,7 @@ function App() {
         {
           p_first_name: firstName.trim(),
           p_phone: phone.trim(),
-          p_date_of_birth: dateOfBirth,
-          p_consent: consent
-        }
+          p_date_of_birth: dateOfBirth}
       )
 
       if (registerError) throw registerError
@@ -265,7 +256,6 @@ function App() {
       setFirstName('')
       setPhone('')
       setDateOfBirth('')
-      setConsent(false)
       setError('')
       setSuccess('Votre carte de fidélité Pasta Go a été créée !')
     } catch (err) {
@@ -325,16 +315,14 @@ function App() {
 
   // Déconnexion client
   function handleClientLogout() {
-    if (!window.confirm('Voulez-vous vous déconnecter ? Vous pourrez revenir avec votre numéro et votre date de naissance.')) return
-
     localStorage.removeItem('pasta_go_access_token')
     setCard(null)
     setFirstName('')
     setPhone('')
     setDateOfBirth('')
-    setConsent(false)
     setError('')
     setSuccess('')
+    setClientMode('login')
   }
 
   // Connexion personnel
@@ -972,19 +960,7 @@ function App() {
                     value={dateOfBirth}
                     onChange={e => setDateOfBirth(e.target.value)}
                   />
-
-                  {clientMode === 'register' && (
-                    <label className="consent-label">
-                      <input
-                        type="checkbox"
-                        checked={consent}
-                        onChange={e => setConsent(e.target.checked)}
-                      />
-                      <span>J’accepte l’utilisation de mes informations pour la gestion de ma carte de fidélité Pasta Go.</span>
-                    </label>
-                  )}
-
-                  {error && (
+{error && (
                     <p className="error-message" role="alert">
                       {error}
                     </p>
