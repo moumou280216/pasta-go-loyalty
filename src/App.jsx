@@ -30,7 +30,11 @@ function Celebration({ title, text }) {
 
 function App() {
   // Navigation
-  const [view, setView] = useState('client')
+  const [view, setView] = useState(() =>
+    window.location.pathname.replace(/\/+$/, '') === '/roulette'
+      ? 'roulette'
+      : 'client'
+  )
 
   // Client
   const [firstName, setFirstName] = useState('')
@@ -59,9 +63,46 @@ function App() {
   const [reason, setReason] = useState('')
   const [orderLoading, setOrderLoading] = useState(false)
 
+  // Roulette promotionnelle
+  const [roulettePhone, setRoulettePhone] = useState('')
+  const [rouletteFirstName, setRouletteFirstName] = useState('')
+  const [rouletteNeedsName, setRouletteNeedsName] = useState(false)
+  const [rouletteSubscribed, setRouletteSubscribed] = useState(false)
+  const [rouletteLoading, setRouletteLoading] = useState(false)
+  const [rouletteResult, setRouletteResult] = useState(null)
+  const [wheelRotation, setWheelRotation] = useState(0)
+  const [wheelSpinning, setWheelSpinning] = useState(false)
+
+  // Vérification des cadeaux en caisse
+  const [giftCode, setGiftCode] = useState('')
+  const [giftLoading, setGiftLoading] = useState(false)
+  const [giftResult, setGiftResult] = useState(null)
+
   // Messages
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+
+  // Navigation entre l'accueil et la page publique de la roulette
+  useEffect(() => {
+    const path = view === 'roulette' ? '/roulette' : '/'
+
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, '', path)
+    }
+  }, [view])
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setView(
+        window.location.pathname.replace(/\/+$/, '') === '/roulette'
+          ? 'roulette'
+          : 'client'
+      )
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   // Vérifier la session du personnel au démarrage
   useEffect(() => {
@@ -506,6 +547,136 @@ function App() {
     }
   }, [scannerActive, view, cashierCard])
 
+  // Tirage promotionnel : le résultat est déterminé par Supabase
+  async function handleRouletteSpin() {
+    setError('')
+    setSuccess('')
+
+    if (!rouletteSubscribed) {
+      setError('Veuillez d’abord vous abonner à notre compte Instagram.')
+      return
+    }
+
+    if (!roulettePhone.trim()) {
+      setError('Veuillez saisir votre numéro de téléphone.')
+      return
+    }
+
+    if (rouletteNeedsName && !rouletteFirstName.trim()) {
+      setError('Veuillez saisir votre prénom.')
+      return
+    }
+
+    setRouletteLoading(true)
+
+    try {
+      const { data, error: spinError } = await supabase.rpc(
+        'roulette_spin',
+        {
+          p_phone: roulettePhone.trim(),
+          p_first_name: rouletteFirstName.trim() || null
+        }
+      )
+
+      if (spinError) {
+        if (spinError.message?.includes('Veuillez saisir votre prénom')) {
+          setRouletteNeedsName(true)
+          setError('Votre numéro ne possède pas encore de carte. Saisissez votre prénom pour continuer.')
+          return
+        }
+
+        throw spinError
+      }
+
+      if (!data?.success || !data?.code) {
+        throw new Error('Le tirage n’a pas pu être effectué.')
+      }
+
+      const rewardOrder = [
+        'monthly_pasta',
+        'free_bowl',
+        'second_bowl_half',
+        'discount_30',
+        'free_drink',
+        'discount_15',
+        'extra_cheese',
+        'discount_10'
+      ]
+
+      const index = rewardOrder.indexOf(data.reward_key)
+
+      if (index < 0) {
+        throw new Error('Récompense inconnue.')
+      }
+
+      setRouletteResult(null)
+      setWheelSpinning(true)
+
+      // Le serveur choisit le cadeau ; l'animation s'arrête sur ce résultat.
+      const targetAngle = 360 - (index * 45 + 22.5)
+      const nextRotation = wheelRotation + 1800 + targetAngle
+      setWheelRotation(nextRotation)
+
+      await new Promise(resolve => setTimeout(resolve, 5200))
+
+      setRouletteResult(data)
+      setWheelSpinning(false)
+    } catch (err) {
+      console.error('Roulette :', err)
+      setError(err.message || 'Impossible de lancer la roulette. Réessayez.')
+    } finally {
+      setRouletteLoading(false)
+    }
+  }
+
+  // Validation d'un code cadeau par un membre autorisé de la caisse
+  async function handleRedeemGift() {
+    setError('')
+    setSuccess('')
+    setGiftResult(null)
+
+    if (!staff || !['admin', 'cashier'].includes(staff.role)) {
+      setError('Accès refusé.')
+      return
+    }
+
+    if (!giftCode.trim()) {
+      setError('Saisissez le code cadeau.')
+      return
+    }
+
+    setGiftLoading(true)
+
+    try {
+      const { data, error: redeemError } = await supabase.rpc(
+        'roulette_redeem',
+        {
+          p_code: giftCode.trim()
+        }
+      )
+
+      if (redeemError) throw redeemError
+
+      if (!data?.success) {
+        throw new Error('La validation du cadeau a échoué.')
+      }
+
+      setGiftResult(data)
+      setGiftCode('')
+
+      setSuccess(
+        data.status === 'redeemed'
+          ? 'Cadeau entièrement utilisé.'
+          : `Cadeau validé. Il reste ${data.remaining_uses} utilisation(s).`
+      )
+    } catch (err) {
+      console.error('Validation cadeau :', err)
+      setError(err.message || 'Impossible de valider ce cadeau.')
+    } finally {
+      setGiftLoading(false)
+    }
+  }
+
   // Confirmation de commande
   async function handleAddOrder() {
     if (!cashierCard || !staff) return
@@ -626,6 +797,151 @@ function App() {
           </span>
         </header>
 
+        {/* ROULETTE PROMOTIONNELLE */}
+        {view === 'roulette' && (
+          <div className="roulette-page">
+            <div className="card-heading">
+              <span className="eyebrow">PASTA GO SPECIAL</span>
+              <h1>La roulette Pasta Go !</h1>
+              <p>Tentez votre chance et découvrez votre cadeau.</p>
+            </div>
+
+            {!rouletteResult ? (
+              <div className="login roulette-box">
+                <h2>1. Rejoignez-nous sur Instagram</h2>
+                <p>Abonnez-vous à notre compte pour participer.</p>
+
+                <a
+                  className="instagram-link"
+                  href="https://www.instagram.com/pastago_tn/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  S'ABONNER À @PASTAGO_TN
+                </a>
+
+                <label className="consent-label">
+                  <input
+                    type="checkbox"
+                    checked={rouletteSubscribed}
+                    onChange={e => setRouletteSubscribed(e.target.checked)}
+                  />
+                  <span>Je confirme être abonné(e) à Pasta Go.</span>
+                </label>
+
+                <h2>2. Vos informations</h2>
+                <input
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="Votre numéro de téléphone"
+                  value={roulettePhone}
+                  onChange={e => setRoulettePhone(e.target.value)}
+                />
+
+                {rouletteNeedsName && (
+                  <input
+                    type="text"
+                    autoComplete="given-name"
+                    placeholder="Votre prénom"
+                    value={rouletteFirstName}
+                    onChange={e => setRouletteFirstName(e.target.value)}
+                  />
+                )}
+
+                {error && (
+                  <p className="error-message" role="alert">{error}</p>
+                )}
+
+                <h2>3. Tentez votre chance</h2>
+                <div className="roulette-wheel-container">
+                  <div className="roulette-pointer" />
+                  <div
+                    className={`roulette-wheel ${wheelSpinning ? 'spinning' : ''}`}
+                    style={{ transform: `rotate(${wheelRotation}deg)` }}
+                    aria-label="Roulette promotionnelle"
+                  >
+                    {Array.from({ length: 8 }, (_, i) => (
+                      <span
+                        className="roulette-number"
+                        key={i}
+                        style={{
+                          transform: `rotate(${i * 45 + 22.5}deg) translateY(-105px) rotate(-${i * 45 + 22.5}deg)`
+                        }}
+                      >
+                        {i + 1}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="roulette-hint">
+                  Une participation par numéro de téléphone.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleRouletteSpin}
+                  disabled={rouletteLoading || wheelSpinning}
+                >
+                  {rouletteLoading ? 'TIRAGE EN COURS...' : 'LANCER LA ROULETTE'}
+                </button>
+              </div>
+            ) : (
+              <div className="login roulette-result">
+                <div className="roulette-result-icon">🎉</div>
+                <h2>Félicitations !</h2>
+                <p>Vous avez gagné :</p>
+                <h2 className="roulette-prize">{rouletteResult.reward_label}</h2>
+
+                <div className="gift-code">
+                  <span>VOTRE CODE CADEAU</span>
+                  <strong>{rouletteResult.code}</strong>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      if (!navigator.clipboard?.writeText) {
+                        setError('Copie impossible. Notez votre code.')
+                        return
+                      }
+                      navigator.clipboard.writeText(rouletteResult.code)
+                        .then(() => setSuccess('Code copié.'))
+                        .catch(() => setError('Copie impossible. Notez votre code.'))
+                    }}
+                  >
+                    COPIER LE CODE
+                  </button>
+                </div>
+
+                <p>Présentez ce code à la caisse de Pasta Go pour récupérer votre cadeau.</p>
+
+                {rouletteResult.reward_key === 'monthly_pasta' && (
+                  <p>Votre cadeau comprend 4 Pasta Bowls, à raison d'une par semaine.</p>
+                )}
+
+                <p className="small-note">
+                  Conservez précieusement votre code. Il est personnel et ne peut être utilisé que selon les conditions de votre récompense.
+                </p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setView('client')
+                setError('')
+                setSuccess('')
+              }}
+            >
+              RETOUR À L'ACCUEIL
+            </button>
+            <p className="small-note">
+              La confirmation d'abonnement Instagram est déclarative et n'est pas vérifiée automatiquement.
+            </p>
+          </div>
+        )}
+
         {/* ESPACE CLIENT */}
         {view === 'client' && (
           <>
@@ -731,6 +1047,18 @@ function App() {
                     }}
                   >
                     ESPACE PERSONNEL
+                  </button>
+
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      setError('')
+                      setSuccess('')
+                      setView('roulette')
+                    }}
+                  >
+                    🎁 JOUER À LA ROULETTE
                   </button>
                 </div>
               </>
@@ -1009,6 +1337,44 @@ function App() {
                 {success}
               </p>
             )}
+
+            {/* VALIDATION DES CADEAUX DE LA ROULETTE */}
+            <div className="login gift-validation">
+              <h2>🎁 Vérifier un cadeau</h2>
+              <p>Saisissez le code présenté par le client.</p>
+
+              <input
+                type="text"
+                autoComplete="off"
+                placeholder="Exemple : PG-XXXXXXXXXXXX"
+                value={giftCode}
+                onChange={e => setGiftCode(e.target.value.toUpperCase())}
+              />
+
+              <button
+                type="button"
+                onClick={handleRedeemGift}
+                disabled={giftLoading}
+              >
+                {giftLoading ? 'VÉRIFICATION...' : 'VALIDER LE CADEAU'}
+              </button>
+
+              {giftResult && (
+                <div className="gift-validation-result" role="status">
+                  <strong>CADEAU VALIDÉ</strong>
+                  <p>{giftResult.reward_label}</p>
+                  <p>
+                    Utilisations : {giftResult.uses_count} / {giftResult.max_uses}
+                  </p>
+                  {giftResult.remaining_uses > 0 && (
+                    <p>Il reste {giftResult.remaining_uses} utilisation(s).</p>
+                  )}
+                  {giftResult.status === 'redeemed' && (
+                    <p>Cadeau entièrement utilisé.</p>
+                  )}
+                </div>
+              )}
+            </div>
 
             {cashierCard && celebration && (
               <Celebration title="Récompense débloquée !" text={`${cashierCard.first_name} : ${rewardLabel(celebration)}`} />

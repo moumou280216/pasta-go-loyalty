@@ -1,317 +1,389 @@
-
-/* =========================================
-   PASTA GO — STREET FOOD CLUB
-   Interface pleine largeur
-========================================= */
-
+/* Pasta Go — Street Food Club / v2 */
 :root {
   --pg-orange: #f26b1d;
   --pg-orange-dark: #c94d0d;
-  --pg-cream: #fff5e8;
-  --pg-paper: #fffdf8;
+  --pg-cream: #fff8ec;
   --pg-ink: #211b17;
+  --pg-paper: #fffdf8;
+  --pg-line: #e8d8c5;
   --pg-muted: #786f66;
-  --pg-line: #ead9c4;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html, body, #root {
-  width: 100%;
-  min-height: 100%;
-  margin: 0;
-}
-
+* { box-sizing: border-box; }
+html, body, #root { min-height: 100%; }
 body {
+  margin: 0;
   color: var(--pg-ink);
-  background: var(--pg-cream);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f5eee3 !important;
+  background-image:
+    radial-gradient(ellipse at 8% 12%, rgba(242,107,29,.13) 0 2px, transparent 3px),
+    radial-gradient(ellipse at 92% 78%, rgba(33,27,23,.08) 0 2px, transparent 3px),
+    linear-gradient(90deg, transparent 0 49.7%, rgba(255,255,255,.42) 49.7% 50.3%, transparent 50.3% 100%);
+  background-size: 26px 26px, 34px 34px, 100% 100%;
+  background-attachment: fixed;
   overflow-x: hidden;
 }
 
-/* APPLICATION PLEINE LARGEUR */
+/* Two large, quiet brand shapes replace the floating checkerboard stickers. */
+body::before, body::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  width: clamp(150px, 18vw, 260px);
+  height: clamp(150px, 18vw, 260px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242,107,29,.17) 0 42%, rgba(242,107,29,.07) 43% 62%, transparent 63%);
+}
+body::before { left: -9vw; top: 19vh; }
+body::after { right: -9vw; bottom: 9vh; background: radial-gradient(circle, rgba(232,179,126,.28) 0 42%, rgba(232,179,126,.10) 43% 62%, transparent 63%); }
 
+/* Main shell */
 main.app {
-  width: 100% !important;
-  max-width: none !important;
-  min-height: 100vh;
-  margin: 0 !important;
-  padding: 24px clamp(16px, 4vw, 55px) !important;
-  background:
-    radial-gradient(circle at 5% 10%, rgba(242,107,29,.09), transparent 25%),
-    radial-gradient(circle at 95% 90%, rgba(242,107,29,.08), transparent 25%),
-    var(--pg-cream) !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
-/* CONTENU PRINCIPAL */
-
-.loyalty-card {
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: clamp(18px, 3vw, 38px);
-  background: var(--pg-paper) !important;
-  border: 2px solid var(--pg-ink) !important;
-  border-radius: 22px !important;
-  box-shadow: 8px 8px 0 var(--pg-ink) !important;
-  overflow: hidden;
-}
-
-/* IDENTITÉ PASTA GO */
-
-.brand {
-  text-align: center;
-  padding: 20px 12px 26px !important;
-  margin-bottom: 28px;
-  border-bottom: 3px solid var(--pg-ink);
   position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: min(calc(100% - 40px), 760px) !important;
+  min-height: 100vh;
+  margin: 0 auto !important;
+  padding: 28px clamp(18px, 3vw, 34px) 26px !important;
+  background: var(--pg-paper) !important;
+  border-left: 1px solid rgba(72,45,25,.07);
+  border-right: 1px solid rgba(72,45,25,.07);
+  box-shadow: 0 0 55px rgba(67,42,20,.10);
 }
 
-.brand-name {
-  color: var(--pg-orange) !important;
-  font-size: clamp(42px, 7vw, 76px) !important;
-  font-weight: 1000 !important;
-  line-height: 1;
-  letter-spacing: -3px !important;
-  text-transform: uppercase;
-  text-shadow: 3px 3px 0 var(--pg-ink);
+/* Header */
+.brand {
+  position: relative;
+  padding: 16px 18px 22px !important;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--pg-line);
 }
-
-.brand-tag {
-  color: var(--pg-ink) !important;
-  font-size: 12px !important;
-  font-weight: 900 !important;
-  letter-spacing: 3px !important;
-  text-transform: uppercase;
-  margin-top: 12px;
-}
-
 .brand::after {
   content: "PASTA • GO • CLUB";
-  display: inline-block;
-  margin-top: 18px;
-  padding: 8px 16px;
-  color: white;
-  background: var(--pg-ink);
-  border-radius: 5px;
+  display: block;
+  width: fit-content;
+  margin: 14px auto 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: var(--pg-ink);
+  background: #f4e7d5;
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 2px;
 }
+.brand-name {
+  font-weight: 1000 !important;
+  letter-spacing: -2px !important;
+  text-transform: uppercase;
+  color: var(--pg-orange) !important;
+  text-shadow: 2px 2px 0 var(--pg-ink);
+}
+.brand-tag { letter-spacing: 2.2px !important; font-weight: 850 !important; color: var(--pg-muted) !important; }
 
-/* TITRES */
+/* Intro and content blocks */
+.card-heading { margin: 0 0 22px; }
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 7px 12px;
+  border-radius: 5px;
+  background: var(--pg-ink);
+  color: #fff !important;
+  font-weight: 900 !important;
+  font-size: 10px !important;
+  letter-spacing: 1.6px !important;
+  transform: rotate(-1deg);
+}
+.loyalty-card {
+  border-radius: 28px !important;
+  background: var(--pg-cream) !important;
+  border: 1px solid #efdfca !important;
+  box-shadow: 0 18px 44px rgba(70,43,22,.09) !important;
+  overflow: hidden;
+}
+.login, .client-summary {
+  border-radius: 20px !important;
+  border: 1px solid var(--pg-line) !important;
+  background: #fff !important;
+  padding: clamp(16px, 2.5vw, 24px) !important;
+  box-shadow: 0 7px 20px rgba(57,38,20,.045);
+}
 
-.card-heading {
+/* Forms */
+main.app input, main.app select, main.app textarea {
+  border: 1.5px solid #d9c5ad !important;
+  border-radius: 13px !important;
+  background: #fff !important;
+  color: var(--pg-ink) !important;
+  min-height: 48px;
+  padding: 12px 14px !important;
+  font: inherit;
+}
+main.app input:focus, main.app select:focus, main.app textarea:focus {
+  outline: 3px solid rgba(242,107,29,.16) !important;
+  border-color: var(--pg-orange) !important;
+}
+
+/* Buttons */
+main.app button {
+  border: 1.5px solid var(--pg-orange) !important;
+  border-radius: 13px !important;
+  background: var(--pg-orange) !important;
+  color: #fff !important;
+  font-weight: 850 !important;
+  letter-spacing: .1px;
+  box-shadow: 0 4px 0 var(--pg-orange-dark);
+  transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+}
+main.app button:hover { filter: brightness(1.04); transform: translateY(-1px); box-shadow: 0 5px 0 var(--pg-orange-dark); }
+main.app button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--pg-orange-dark); }
+main.app button:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+main.app button.secondary-button, main.app button.logout-button {
+  background: #fff !important;
+  color: var(--pg-ink) !important;
+  border-color: var(--pg-ink) !important;
+  box-shadow: 0 3px 0 rgba(33,27,23,.16);
+}
+
+/* Loyalty and status */
+.stamps { gap: 9px !important; }
+.stamp { border-radius: 13px !important; border: 1px dashed #d5bda1 !important; }
+.qr-container { border: 2px dashed var(--pg-orange) !important; border-radius: 18px !important; background: white !important; }
+.reward-row { border-radius: 13px !important; }
+.error-message, .success-message { border-radius: 12px !important; padding: 12px !important; }
+main.app footer { padding-top: 24px; font-weight: 800; letter-spacing: 1.6px; color: var(--pg-muted); }
+
+/* Admin, cashier and statistics */
+main.app .ap {
+  max-width: none !important;
+  margin: 0 !important;
+  padding: clamp(14px, 2.5vw, 24px) !important;
+  color: var(--pg-ink) !important;
+  background: var(--pg-cream) !important;
+  border: 1px solid #efdfca;
+  border-radius: 24px;
+  box-shadow: 0 12px 32px rgba(70,43,22,.07);
+}
+main.app .ap .row {
+  gap: 10px !important;
+  padding: 13px 0 !important;
+  border-bottom: 1px solid #e8d8c5 !important;
+}
+main.app .ap button {
+  border-radius: 11px !important;
+  padding: 10px 14px !important;
+  box-shadow: 0 3px 0 var(--pg-orange-dark) !important;
+}
+main.app .ap button.on, main.app .ap button.go {
+  background: var(--pg-orange) !important;
+  color: #fff !important;
+}
+main.app .ap input, main.app .ap select, main.app .ap textarea {
+  min-height: 44px;
+  border-radius: 11px !important;
+  border: 1.5px solid #d9c5ad !important;
+  padding: 9px 11px !important;
+}
+main.app .ap .msg {
+  border-left: 5px solid var(--pg-orange) !important;
+  border-radius: 10px;
+  background: #fff !important;
+}
+
+/* Keep decoration away from content on smaller screens. */
+@media (max-width: 760px) {
+  body::before, body::after { opacity: .16; width: 170px; height: 170px; }
+  body::before { left: -105px; top: 13vh; }
+  body::after { right: -110px; bottom: 8vh; }
+  main.app {
+    width: 100% !important;
+    padding: 12px !important;
+    border: 0;
+    box-shadow: none;
+  }
+  .loyalty-card { border-radius: 20px !important; }
+  main.app .ap { padding: 12px !important; }
+  main.app .ap .row { align-items: stretch; }
+  main.app .ap .row > * { max-width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main.app button { transition: none; }
+}
+
+
+/* ==============================
+   PASTA GO — ROULETTE
+============================== */
+
+.roulette-page {
+  text-align: center;
+}
+
+.roulette-box,
+.roulette-result {
+  margin-bottom: 22px;
+}
+
+.instagram-link {
+  display: block;
+  margin: 18px 0;
+  padding: 15px;
+  border-radius: 13px;
+  background: #211b17;
+  color: #fff;
+  font-weight: 900;
+  text-decoration: none;
+  letter-spacing: .5px;
+}
+
+.instagram-link:hover {
+  filter: brightness(1.12);
+}
+
+.roulette-page .consent-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 18px 0 24px;
+  text-align: left;
+}
+
+.roulette-page .consent-label input {
+  flex: 0 0 auto;
+  min-height: auto;
+  margin-top: 3px;
+}
+
+.roulette-page h2 {
+  margin-top: 22px;
+}
+
+.roulette-wheel-container {
+  position: relative;
+  width: 270px;
+  height: 270px;
+  margin: 35px auto 24px;
+}
+
+.roulette-wheel {
+  position: absolute;
+  inset: 0;
+  border: 8px solid #211b17;
+  border-radius: 50%;
+  background: conic-gradient(
+    #f26b1d 0deg 45deg,
+    #fff0d7 45deg 90deg,
+    #e8a15e 90deg 135deg,
+    #fff8ec 135deg 180deg,
+    #f26b1d 180deg 225deg,
+    #fff0d7 225deg 270deg,
+    #e8a15e 270deg 315deg,
+    #fff8ec 315deg 360deg
+  );
+  box-shadow: 0 8px 22px rgba(33,27,23,.22);
+  transition: transform 5s cubic-bezier(.12,.75,.15,1);
+  will-change: transform;
+}
+
+.roulette-number {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: -15px;
+  border-radius: 50%;
+  background: #211b17;
+  color: white;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.roulette-pointer {
+  position: absolute;
+  z-index: 3;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 17px solid transparent;
+  border-right: 17px solid transparent;
+  border-top: 34px solid #211b17;
+}
+
+.roulette-hint {
+  font-size: 13px;
+  color: var(--pg-muted);
+}
+
+.roulette-result-icon {
+  font-size: 58px;
+  margin-bottom: 10px;
+}
+
+.roulette-prize {
+  color: var(--pg-orange-dark);
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.gift-code {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 20px;
+  border: 2px dashed var(--pg-orange);
+  border-radius: 16px;
+  background: #fff8ec;
+}
+
+.gift-code span {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+}
+
+.gift-code strong {
+  font-size: 23px;
+  letter-spacing: 2px;
+  overflow-wrap: anywhere;
+}
+
+.gift-validation {
   margin-bottom: 24px;
 }
 
-.card-heading h1,
-.card-heading h2,
-.card-heading h3 {
-  color: var(--pg-ink);
-  font-weight: 900;
+.gift-validation-result {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid #d8c6ae;
+  border-radius: 13px;
+  background: #fff8ec;
 }
 
-.eyebrow {
-  display: inline-block;
-  padding: 7px 13px;
-  color: white !important;
-  background: var(--pg-orange) !important;
-  border-radius: 5px;
-  font-size: 11px !important;
-  font-weight: 900 !important;
-  letter-spacing: 1.5px !important;
-  text-transform: uppercase;
-  transform: rotate(-1deg);
+.gift-validation-result strong {
+  color: #218348;
+  font-size: 15px;
 }
 
-/* BLOCS CLIENT ET CONNEXION */
-
-.login,
-.client-summary {
-  width: 100%;
-  padding: clamp(18px, 3vw, 30px) !important;
-  background: white !important;
-  border: 2px solid var(--pg-line) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 7px 20px rgba(33,27,23,.05);
-}
-
-/* CHAMPS */
-
-main.app input,
-main.app select,
-main.app textarea {
-  width: 100%;
-  min-height: 48px;
-  padding: 13px 15px !important;
-  color: var(--pg-ink) !important;
-  background: white !important;
-  border: 2px solid #ddc9b1 !important;
-  border-radius: 11px !important;
-  font: inherit;
-  outline: none;
-}
-
-main.app input:focus,
-main.app select:focus,
-main.app textarea:focus {
-  border-color: var(--pg-orange) !important;
-  box-shadow: 0 0 0 3px rgba(242,107,29,.15);
-}
-
-/* BOUTONS */
-
-main.app button {
-  min-height: 44px;
-  padding: 12px 18px !important;
-  color: white !important;
-  background: var(--pg-orange) !important;
-  border: 2px solid var(--pg-orange) !important;
-  border-radius: 10px !important;
-  font-weight: 900 !important;
-  cursor: pointer;
-  box-shadow: 0 4px 0 var(--pg-orange-dark);
-  transition: .15s ease;
-}
-
-main.app button:hover {
-  filter: brightness(1.06);
-  transform: translateY(-2px);
-}
-
-main.app button:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-main.app button:disabled {
-  opacity: .5;
-  cursor: not-allowed;
-}
-
-main.app button.secondary-button,
-main.app button.logout-button {
-  color: var(--pg-ink) !important;
-  background: white !important;
-  border-color: var(--pg-ink) !important;
-  box-shadow: 0 3px 0 var(--pg-ink);
-}
-
-/* FIDÉLITÉ */
-
-.stamps {
-  gap: 10px !important;
-}
-
-.stamp {
-  border: 2px dashed #d5bda1 !important;
-  border-radius: 13px !important;
-}
-
-.qr-container {
-  padding: 20px;
-  background: white !important;
-  border: 2px dashed var(--pg-orange) !important;
-  border-radius: 18px !important;
-}
-
-.reward-row {
-  padding: 14px;
-  background: white;
-  border: 1px solid var(--pg-line);
-  border-radius: 12px !important;
-}
-
-.error-message,
-.success-message {
-  padding: 13px !important;
-  border-radius: 10px !important;
-}
-
-/* ADMINISTRATION ET CAISSE */
-
-main.app .ap {
-  width: 100% !important;
-  max-width: none !important;
-  margin: 0 !important;
-  padding: clamp(16px, 3vw, 30px) !important;
-  color: var(--pg-ink) !important;
-  background: var(--pg-paper) !important;
-  border: 2px solid var(--pg-ink) !important;
-  border-radius: 18px;
-  box-shadow: 6px 6px 0 var(--pg-ink);
-}
-
-main.app .ap .row {
-  gap: 12px !important;
-  padding: 14px 0 !important;
-  border-bottom: 1px solid var(--pg-line) !important;
-}
-
-main.app .ap button {
-  padding: 10px 14px !important;
-  border-radius: 9px !important;
-}
-
-main.app .ap input,
-main.app .ap select,
-main.app .ap textarea {
-  min-height: 44px;
-  border-radius: 9px !important;
-}
-
-main.app .ap .msg {
-  padding: 13px;
-  background: white !important;
-  border-left: 5px solid var(--pg-orange) !important;
-  border-radius: 8px;
-}
-
-/* PIED DE PAGE */
-
-main.app footer {
-  padding: 28px 10px 10px;
-  text-align: center;
-  color: var(--pg-muted);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 2px;
-}
-
-/* MOBILE */
-
-@media (max-width: 760px) {
-  main.app {
-    padding: 10px !important;
-  }
-
-  .loyalty-card {
-    padding: 15px !important;
-    border-radius: 15px !important;
-    box-shadow: 4px 4px 0 var(--pg-ink) !important;
-  }
-
-  .brand-name {
-    font-size: 46px !important;
-  }
-
-  main.app .ap {
-    padding: 13px !important;
-    box-shadow: 3px 3px 0 var(--pg-ink);
-  }
-
-  main.app .ap .row {
-    flex-wrap: wrap;
+@media (max-width: 400px) {
+  .roulette-wheel-container {
+    width: 240px;
+    height: 240px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  main.app button {
-    transition: none;
+  .roulette-wheel {
+    transition-duration: .01ms;
   }
 }
