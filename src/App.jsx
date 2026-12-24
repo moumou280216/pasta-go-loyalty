@@ -1033,17 +1033,6 @@ function App() {
                     ESPACE PERSONNEL
                   </button>
 
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => {
-                      setError('')
-                      setSuccess('')
-                      setView('roulette')
-                    }}
-                  >
-                    🎁 JOUER À LA ROULETTE
-                  </button>
                 </div>
               </>
             ) : (
