@@ -3,7 +3,7 @@ import {
   ArrowRight, Check, ChefHat, CircleHelp, Copy, Gift, Instagram,
   LockKeyhole, LogOut, RefreshCw, ShieldCheck, Sparkles, Ticket, UserRound, X
 } from 'lucide-react'
-import { supabase, supabaseConfigured } from '../supabase'
+import { supabase, supabaseConfigured } from './supabase'
 
 const rewardOrder = [
   'monthly_pasta', 'free_bowl', 'second_bowl_half', 'discount_30',
