@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import pastaGoLogo from './pasta-go-wheel-logo.png';
 import {
   ArrowRight, Check, ChefHat, CircleHelp, Copy, Gift, Instagram,
   LockKeyhole, LogOut, RefreshCw, ShieldCheck, Sparkles, Ticket, UserRound, X
@@ -348,7 +347,7 @@ function App() {
                       )
                     })}
                     <div className="wheel-center">
-                      <img src={pastaGoLogo} alt="Pasta Go" />
+                      <span className="wheel-brand">PASTA<span>GO</span></span>
                     </div>
                   </div>
                 </div>
