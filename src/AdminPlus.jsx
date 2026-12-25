@@ -35,6 +35,7 @@ export default function AdminPlus({ supabase, onBack, activeTab, onTabChange }) 
   const tab = activeTab || internalTab;
   const setTab = onTabChange || setInternalTab;
   const [msg, setMsg] = useState("");
+  const [rouletteRefresh, setRouletteRefresh] = useState(0);
 
   // Appel d'une fonction SQL ; renvoie { ok, data } et affiche les erreurs
   const rpc = useCallback(async (name, args, success) => {
@@ -46,11 +47,51 @@ export default function AdminPlus({ supabase, onBack, activeTab, onTabChange }) 
   return (
     <div className="ap">
       {msg && <p className="msg" role="status">{msg}</p>}
-      {tab === "stats" && <><Stats supabase={supabase} /><RouletteWinnerSearch rpc={rpc} /></>}
+      {tab === "stats" && <><Stats key={`stats-${rouletteRefresh}`} supabase={supabase} /><RouletteRedeemer rpc={rpc} onRedeemed={() => setRouletteRefresh((v) => v + 1)} /><RouletteWinnerSearch key={`winners-${rouletteRefresh}`} rpc={rpc} /></>}
       {tab === "clients" && <Clients rpc={rpc} />}
       {tab === "rewards" && <Program rpc={rpc} />}
       {tab === "staff" && <Staff rpc={rpc} />}
     </div>
+  );
+}
+
+
+function RouletteRedeemer({ rpc, onRedeemed }) {
+  const [code, setCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+
+  const redeem = async () => {
+    const value = code.trim().toUpperCase();
+    if (!value) return;
+    if (!window.confirm(`Confirmer l'utilisation du cadeau ${value} ?`)) return;
+    setLoading(true);
+    setMessage("");
+    setIsError(false);
+    const { ok, data } = await rpc("roulette_redeem", { p_code: value });
+    if (!ok || !data?.success) {
+      setIsError(true);
+      setMessage(data?.message || "Validation impossible. Vérifiez le code et ses conditions.");
+    } else {
+      setMessage(`${data.reward_label || "Cadeau roulette"} validé · ${data.uses_count ?? "-"} / ${data.max_uses ?? "-"} utilisations.`);
+      setCode("");
+      onRedeemed?.();
+    }
+    setLoading(false);
+  };
+
+  return (
+    <section className="ap-roulette-search">
+      <h3>Validation d'un cadeau roulette</h3>
+      <p>Réservé à l'administrateur. La fonction sécurisée vérifie le code, l'expiration et le nombre d'utilisations.</p>
+      <div className="row">
+        <input className="grow" type="text" autoCapitalize="characters" placeholder="Code cadeau" value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())} />
+        <button onClick={redeem} disabled={loading || !code.trim()}>{loading ? "Validation…" : "Valider le cadeau"}</button>
+      </div>
+      {message && <p className={isError ? "error-message" : "msg"} role="status">{message}</p>}
+    </section>
   );
 }
 
@@ -165,6 +206,7 @@ function Card({ id, rpc, back }) {
   const [rouletteHistory, setRouletteHistory] = useState([]);
   const [rouletteHistoryError, setRouletteHistoryError] = useState("");
   const [rouletteHistoryLoading, setRouletteHistoryLoading] = useState(true);
+  const [rouletteRedeemMessage, setRouletteRedeemMessage] = useState("");
   const [whatsAppTemplate, setWhatsAppTemplate] = useState("relance");
   const [whatsAppText, setWhatsAppText] = useState("");
 
@@ -198,6 +240,19 @@ function Card({ id, rpc, back }) {
     if (!ok) return;
     await load();
   };
+  const redeemRouletteGift = async (code, label) => {
+    if (!code) return;
+    if (!window.confirm(`Confirmer l'utilisation de « ${label} » ?\nCode : ${code}`)) return;
+    setRouletteRedeemMessage("");
+    const { ok, data } = await rpc("roulette_redeem", { p_code: code });
+    if (!ok || !data?.success) {
+      setRouletteRedeemMessage(data?.message || "La validation du cadeau a échoué.");
+      return;
+    }
+    setRouletteRedeemMessage(`${data.reward_label || label} validé · ${data.uses_count ?? "-"} / ${data.max_uses ?? "-"} utilisations.`);
+    await load();
+  };
+
   const withReason = (name, key, value, label) => {
     const reason = window.prompt(`Motif : ${label}`);
     if (reason?.trim()) act(name, { [key]: value, p_reason: reason }, "Annulation enregistrée.");
@@ -303,6 +358,7 @@ function Card({ id, rpc, back }) {
       ))}
 
       <h3>Historique de la roulette promotionnelle</h3>
+      {rouletteRedeemMessage && <p className="msg" role="status">{rouletteRedeemMessage}</p>}
       {rouletteHistoryLoading && <p>Chargement de l'historique de la roulette…</p>}
       {rouletteHistoryError && <p className="error-message" role="alert">{rouletteHistoryError}</p>}
       {!rouletteHistoryLoading && !rouletteHistoryError && rouletteHistory.length === 0 && (
@@ -326,6 +382,7 @@ function Card({ id, rpc, back }) {
               {redeemed && <> · Dernière utilisation : {time(redeemed)}</>}
               {uses !== undefined && <> · Utilisations : {uses}{maxUses !== undefined ? ` / ${maxUses}` : ""}</>}
             </span>
+            {String(status || "").toLowerCase() === "available" && code && <button onClick={() => redeemRouletteGift(code, label)}>Valider ce cadeau</button>}
           </div>
         );
       })}

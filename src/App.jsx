@@ -80,6 +80,8 @@ function App() {
   const [ticket, setTicket] = useState('')
   const [reason, setReason] = useState('')
   const [orderLoading, setOrderLoading] = useState(false)
+  const [rouletteCode, setRouletteCode] = useState('')
+  const [rouletteRedeemLoading, setRouletteRedeemLoading] = useState(false)
 
   // Messages
   const [error, setError] = useState('')
@@ -457,6 +459,7 @@ function App() {
     setScannerActive(false)
     setTicket('')
     setReason('')
+    setRouletteCode('')
     setEmail('')
     setPassword('')
     setError('')
@@ -634,6 +637,35 @@ function App() {
     }
   }
 
+  // Validation d'un cadeau issu de la roulette promotionnelle
+  async function handleRouletteRedeem() {
+    const code = rouletteCode.trim().toUpperCase()
+    if (!code) {
+      setError('Saisissez le code du cadeau.')
+      return
+    }
+    if (!window.confirm(`Confirmer l'utilisation du cadeau ${code} ?`)) return
+
+    setError('')
+    setSuccess('')
+    setRouletteRedeemLoading(true)
+    try {
+      const { data, error: redeemError } = await supabase.rpc('roulette_redeem', {
+        p_code: code
+      })
+      if (redeemError) throw redeemError
+      if (!data?.success) throw new Error(data?.message || 'La validation du cadeau a échoué.')
+
+      setSuccess(`${data.reward_label || 'Cadeau roulette'} validé. Utilisations : ${data.uses_count ?? '-'} / ${data.max_uses ?? '-'}.`)
+      setRouletteCode('')
+    } catch (err) {
+      console.error('Validation cadeau roulette :', err)
+      setError(err.message || 'Impossible de valider ce cadeau.')
+    } finally {
+      setRouletteRedeemLoading(false)
+    }
+  }
+
   // Données carte client
   const tiers = Array.isArray(card?.program?.tiers)
     ? card.program.tiers
@@ -752,6 +784,13 @@ function App() {
               {view === 'admin' && staff?.role === 'admin' && <div className="admin-content-wrap"><AdminPlus supabase={supabase} activeTab={adminSection} onTabChange={setAdminSection} onBack={() => setView('cashier')} /></div>}
               {view === 'cashier' && <div className="cashier-workspace">
                 <div className="cashier-intro-card"><div><span className="pg-kicker">POINT DE VENTE · PASTA GO</span><h2>Le service commence ici.</h2><p>Identifiez le client, vérifiez sa progression et validez sa commande.</p></div><div className="cashier-intro-icon"><ScanLine size={30} /></div></div>
+                <div className="pg-panel roulette-redeem-panel">
+                  <div className="scanner-heading"><div className="scanner-icon"><Gift size={22} /></div><div><span className="pg-kicker">CADEAUX DE LA ROULETTE</span><h2>Valider un code cadeau</h2><p>Saisissez le code présenté par le client. La validation vérifie automatiquement sa validité et ses conditions.</p></div></div>
+                  <div className="cashier-form-grid">
+                    <label className="pg-field"><span>Code cadeau</span><input type="text" autoCapitalize="characters" placeholder="Ex. PG-XXXXXXXXXXXX" value={rouletteCode} onChange={e => setRouletteCode(e.target.value.toUpperCase())} /></label>
+                    <button className="pg-button pg-button-primary" type="button" onClick={handleRouletteRedeem} disabled={rouletteRedeemLoading || !rouletteCode.trim()}>{rouletteRedeemLoading ? 'VALIDATION…' : 'VALIDER LE CADEAU'}<ChevronRight size={18} /></button>
+                  </div>
+                </div>
                 {error && <p className="pg-alert pg-alert-error" role="alert">{error}</p>}{success && <p className="pg-alert pg-alert-success" role="status">{success}</p>}
                 {cashierCard && celebration && <Celebration title="Récompense débloquée !" text={`${cashierCard.first_name} : ${rewardLabel(celebration)}`} />}
                 {!cashierCard ? <div className="pg-panel scanner-panel"><div className="scanner-heading"><div className="scanner-icon"><ScanLine size={25} /></div><div><span className="pg-kicker">IDENTIFICATION CLIENT</span><h2>Scanner une carte fidélité</h2><p>Placez le QR code personnel du client dans le cadre de lecture.</p></div></div>{!scannerActive ? <button className="pg-button pg-button-primary" type="button" onClick={() => { setError(''); setSuccess(''); setScannerActive(true) }}><ScanLine size={18} /> DÉMARRER LE SCANNER</button> : <><div id="qr-reader" className="qr-reader" /><button className="pg-button pg-button-quiet" type="button" onClick={() => setScannerActive(false)}>ARRÊTER LE SCANNER</button></>}</div> : <div className="pg-panel cashier-client-panel"><div className="cashier-client-header"><div><span className="pg-kicker">CLIENT IDENTIFIÉ</span><h2>{cashierCard.first_name} {cashierCard.last_name}</h2><p>{cashierCard.phone || 'Carte fidélité Pasta Go'}</p></div><span className="verified-pill"><ShieldCheck size={15} /> Vérifié</span></div><div className="cashier-progress-summary"><div><span className="pg-kicker">PROGRESSION DU CYCLE</span><strong>{cashierCount}<small> / {cashierCycleLength}</small></strong></div><div className="pg-progress-track"><span style={{ width: `${Math.min(100, cashierCount / cashierCycleLength * 100)}%` }} /></div></div><div className="pg-stamps cashier-stamps">{Array.from({ length: cashierCycleLength }, (_, i) => { const order = i + 1; const reward = cashierTiers.find(t => Number(t.at) === order); return <div className={`pg-stamp ${cashierCount >= order ? 'is-done' : reward ? 'is-reward' : ''}`} key={order}><div>{cashierCount >= order ? '✓' : reward ? reward.type === 'free_dish' ? 'FREE' : `${reward.percent}%` : order}</div><span>{reward ? 'CADEAU' : 'COMMANDE'}</span></div> })}</div>{cashierTiers.filter(t => Number(t.at) === cashierCount + 1).map(t => <p className="pg-alert pg-alert-success" role="alert" key={t.at}><strong>Cette commande est la {t.at}e : appliquez {rewardLabel(t)}.</strong></p>)}<div className="cashier-form-grid"><label className="pg-field"><span>Numéro de ticket <small>(facultatif)</small></span><input id="ticket" type="text" placeholder="Référence de commande" value={ticket} onChange={e => setTicket(e.target.value)} /></label>{staff?.role === 'admin' && <label className="pg-field"><span>Motif de dérogation <small>(administrateur)</small></span><textarea id="reason" rows="3" maxLength={500} placeholder="Motif si une commande récente doit être exceptionnellement validée" value={reason} onChange={e => setReason(e.target.value)} /></label>}</div><div className="cashier-actions"><button className="pg-button pg-button-primary" type="button" onClick={handleAddOrder} disabled={orderLoading}>{orderLoading ? 'VALIDATION…' : 'VALIDER LA COMMANDE'}<ChevronRight size={18} /></button><button className="pg-button pg-button-quiet" type="button" onClick={() => { setCashierCard(null); setCelebration(null); setScannedQr(''); setTicket(''); setReason(''); setError(''); setSuccess('') }}><ScanLine size={16} /> SCANNER UN AUTRE CLIENT</button></div></div>}
