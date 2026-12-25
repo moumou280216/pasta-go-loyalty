@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { LayoutDashboard, Users, Gift, UserRoundCog, ScanLine, LogOut, ChevronRight, Utensils, ArrowLeft, ShieldCheck } from 'lucide-react'
 import { supabase } from './supabase'
 import { QRCodeSVG } from 'qrcode.react'
-import { Html5QrcodeScanner } from 'html5-qrcode'
+import { Html5Qrcode } from 'html5-qrcode'
 import AdminPlus from './AdminPlus'
 import './style.css'
 
@@ -11,6 +11,26 @@ const rewardLabel = tier =>
   tier.type === 'free_dish'
     ? 'un plat au choix offert'
     : `-${tier.percent}% sur toute la commande`
+
+// Convertit une saisie JJ/MM/AAAA en AAAA-MM-JJ pour Supabase.
+function birthDateToISO(value) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value || '').trim())
+  if (!match) return null
+  const [, day, month, year] = match
+  const date = new Date(Number(year), Number(month) - 1, Number(day))
+  if (date.getFullYear() !== Number(year) || date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  if (date > today) return null
+  return `${year}-${month}-${day}`
+}
+
+function formatBirthDateInput(value) {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 8)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+}
 
 // Bannière de fête avec confettis
 function Celebration({ title, text }) {
@@ -187,8 +207,13 @@ function App() {
       return
     }
 
-    if (!dateOfBirth) {
-      setError('Saisissez votre date de naissance.')
+    if (!dateOfBirth.trim()) {
+      setError('Saisissez votre date de naissance au format JJ/MM/AAAA.')
+      return
+    }
+    const birthDateISO = birthDateToISO(dateOfBirth)
+    if (!birthDateISO) {
+      setError('Date invalide. Utilisez le format JJ/MM/AAAA et une date passée.')
       return
     }
 
@@ -205,7 +230,7 @@ function App() {
         {
           p_first_name: firstName.trim(),
           p_phone: phone.trim(),
-          p_date_of_birth: dateOfBirth,
+          p_date_of_birth: birthDateISO,
           p_consent: consent
         }
       )
@@ -247,8 +272,13 @@ function App() {
     setError('')
     setSuccess('')
 
-    if (!phone.trim() || !dateOfBirth) {
+    if (!phone.trim() || !dateOfBirth.trim()) {
       setError('Saisissez votre numéro de téléphone et votre date de naissance.')
+      return
+    }
+    const birthDateISO = birthDateToISO(dateOfBirth)
+    if (!birthDateISO) {
+      setError('Date invalide. Utilisez le format JJ/MM/AAAA et une date passée.')
       return
     }
 
@@ -257,7 +287,7 @@ function App() {
     try {
       const { data: token, error: loginError } = await supabase.rpc('login_client', {
         p_phone: phone.trim(),
-        p_date_of_birth: dateOfBirth
+        p_date_of_birth: birthDateISO
       })
 
       if (loginError) throw loginError
@@ -463,47 +493,61 @@ function App() {
     }
   }
 
-  // Scanner QR avec caméra
+  // Scanner QR : demande explicitement la caméra arrière du téléphone.
   useEffect(() => {
-    if (!scannerActive || view !== 'cashier' || cashierCard) {
-      return
-    }
+    if (!scannerActive || view !== 'cashier' || cashierCard) return
 
-    let scanner
+    let html5QrCode
+    let cancelled = false
+    let started = false
     let alreadyScanned = false
 
-    try {
-      scanner = new Html5QrcodeScanner(
-        'qr-reader',
-        {
-          fps: 10,
-          qrbox: { width: 230, height: 230 },
-          aspectRatio: 1
-        },
-        false
-      )
-
-      scanner.render(async (decodedText) => {
-        if (alreadyScanned) return
-        alreadyScanned = true
-
-        try {
-          await scanner.clear()
-        } catch (err) {
-          console.warn(err)
+    const startScanner = async () => {
+      try {
+        html5QrCode = new Html5Qrcode('qr-reader')
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 },
+          async (decodedText) => {
+            if (alreadyScanned || cancelled) return
+            alreadyScanned = true
+            try {
+              if (html5QrCode?.isScanning) await html5QrCode.stop()
+            } catch (err) {
+              console.warn('Arrêt du scanner après lecture :', err)
+            }
+            await handleQrScan(decodedText)
+          },
+          () => {}
+        )
+        started = true
+        if (cancelled && html5QrCode?.isScanning) {
+          await html5QrCode.stop()
+          html5QrCode.clear()
         }
-
-        await handleQrScan(decodedText)
-      }, () => {})
-    } catch (err) {
-      console.error('Scanner :', err)
-      setError('Impossible de démarrer la caméra.')
-      setScannerActive(false)
+      } catch (err) {
+        console.error('Démarrage caméra arrière :', err)
+        if (!cancelled) {
+          setError('Impossible d’ouvrir la caméra arrière. Vérifiez l’autorisation caméra et utilisez le site en HTTPS.')
+          setScannerActive(false)
+        }
+      }
     }
 
+    startScanner()
+
     return () => {
-      if (scanner) {
-        scanner.clear().catch(() => {})
+      cancelled = true
+      if (html5QrCode) {
+        const cleanup = async () => {
+          try {
+            if (started && html5QrCode.isScanning) await html5QrCode.stop()
+          } catch (err) {
+            console.warn('Nettoyage du scanner :', err)
+          }
+          try { html5QrCode.clear() } catch (err) { /* déjà nettoyé */ }
+        }
+        cleanup()
       }
     }
   }, [scannerActive, view, cashierCard])
@@ -656,7 +700,7 @@ function App() {
                     <p className="panel-description">{clientMode === 'login' ? 'Retrouvez votre carte avec vos informations.' : 'Créez votre carte en quelques instants.'}</p>
                     {clientMode === 'register' && <label className="pg-field"><span>Prénom</span><input type="text" autoComplete="given-name" placeholder="Votre prénom" value={firstName} onChange={e => setFirstName(e.target.value)} /></label>}
                     <label className="pg-field"><span>Numéro de téléphone</span><input type="tel" autoComplete="tel" placeholder="Votre numéro de téléphone" value={phone} onChange={e => setPhone(e.target.value)} /></label>
-                    <label className="pg-field"><span>Date de naissance</span><input type="date" autoComplete="bday" max={new Date().toISOString().slice(0, 10)} value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} /></label>
+                    <label className="pg-field"><span>Date de naissance</span><input type="text" inputMode="numeric" autoComplete="bday" placeholder="JJ/MM/AAAA" maxLength={10} value={dateOfBirth} onChange={e => setDateOfBirth(formatBirthDateInput(e.target.value))} /></label>
                     {clientMode === 'register' && <label className="pg-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>J’accepte l’utilisation de mes informations pour la gestion de ma carte de fidélité Pasta Go.</span></label>}
                     {error && <p className="pg-alert pg-alert-error" role="alert">{error}</p>}
                     {success && <p className="pg-alert pg-alert-success" role="status">{success}</p>}

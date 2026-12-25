@@ -32,11 +32,66 @@ export default function AdminPlus({ supabase, onBack, activeTab, onTabChange }) 
   return (
     <div className="ap">
       {msg && <p className="msg" role="status">{msg}</p>}
-      {tab === "stats" && <Stats supabase={supabase} />}
+      {tab === "stats" && <><Stats supabase={supabase} /><RouletteDashboard supabase={supabase} /></>}
       {tab === "clients" && <Clients rpc={rpc} />}
       {tab === "rewards" && <Program rpc={rpc} />}
       {tab === "staff" && <Staff rpc={rpc} />}
     </div>
+  );
+}
+
+
+function RouletteDashboard({ supabase }) {
+  const [stats, setStats] = useState(null);
+  const [winners, setWinners] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const [statsResult, winnersResult] = await Promise.all([
+      supabase.rpc("roulette_admin_stats"),
+      supabase.rpc("roulette_admin_winners"),
+    ]);
+    if (statsResult.error || winnersResult.error) {
+      setError(statsResult.error?.message || winnersResult.error?.message || "Impossible de charger les cadeaux de la roulette.");
+    } else {
+      setStats(statsResult.data || {});
+      setWinners(Array.isArray(winnersResult.data) ? winnersResult.data : []);
+    }
+    setLoading(false);
+  }, [supabase]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const cards = [
+    ["Participants", stats?.total_participants ?? "—"],
+    ["Cadeaux attribués", stats?.total_rewards ?? "—"],
+    ["Codes disponibles", stats?.available_rewards ?? "—"],
+    ["Codes utilisés", stats?.redeemed_rewards ?? "—"],
+    ["Utilisations", stats?.total_uses ?? "—"],
+  ];
+
+  return (
+    <section className="roulette-admin">
+      <div className="roulette-admin-head">
+        <div><span className="roulette-kicker">CAMPAGNE PROMOTIONNELLE</span><h2>Cadeaux de la roulette</h2><p>Suivi des participations et des codes cadeaux enregistrés dans Supabase.</p></div>
+        <button type="button" onClick={load} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
+      </div>
+      {error && <p className="roulette-admin-error" role="alert">{error}</p>}
+      <div className="roulette-admin-metrics">
+        {cards.map(([label, value]) => <div className="roulette-admin-metric" key={label}><span>{label}</span><strong>{loading ? "…" : value}</strong></div>)}
+      </div>
+      <div className="roulette-admin-table-wrap">
+        <h3>Derniers cadeaux attribués</h3>
+        {loading ? <p>Chargement des cadeaux…</p> : winners.length === 0 ? <p>Aucun cadeau attribué pour le moment.</p> : (
+          <div className="roulette-admin-table-scroll"><table className="roulette-admin-table"><thead><tr><th>Client</th><th>Téléphone</th><th>Cadeau</th><th>Code</th><th>Statut</th><th>Utilisations</th><th>Date</th></tr></thead><tbody>
+            {winners.map((item, index) => <tr key={`${item.code || "gift"}-${index}`}><td>{item.first_name || "—"}</td><td>{item.phone || "—"}</td><td>{item.reward_label || "—"}</td><td><code>{item.code || "—"}</code></td><td><span className={`roulette-status ${item.reward_status === "redeemed" ? "used" : "available"}`}>{item.reward_status === "redeemed" ? "Utilisé" : item.reward_status === "available" ? "Disponible" : item.reward_status || "—"}</span></td><td>{item.uses_count ?? 0} / {item.max_uses ?? "—"}</td><td>{day(item.reward_created_at)}</td></tr>)}
+          </tbody></table></div>
+        )}
+      </div>
+    </section>
   );
 }
 
