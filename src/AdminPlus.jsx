@@ -6,6 +6,20 @@ const STATUS = { available: "disponible", used: "utilisée", cancelled: "annulé
 const day = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Africa/Tunis" }) : "-");
 const time = (d) => (d ? new Date(d).toLocaleString("fr-FR", { timeZone: "Africa/Tunis" }) : "-");
 const reward = (r) => (r.type === "free_dish" ? "Plat offert" : `Remise de ${r.percent} %`);
+const rouletteStatus = (value) => ({
+  available: "Disponible",
+  redeemed: "Utilisé",
+  used: "Utilisé",
+  expired: "Expiré",
+  cancelled: "Annulé",
+}[String(value ?? "").toLowerCase()] || value || "-");
+const asRouletteRows = (data) => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.rewards)) return data.rewards;
+  if (Array.isArray(data?.history)) return data.history;
+  if (Array.isArray(data?.items)) return data.items;
+  return data && typeof data === "object" ? [data] : [];
+};
 
 const whatsappNumber = (value) => {
   let number = String(value ?? "").replace(/\D/g, "");
@@ -148,16 +162,33 @@ function Clients({ rpc }) {
 function Card({ id, rpc, back }) {
   const [d, setD] = useState(null);
   const [f, setF] = useState(null);
+  const [rouletteHistory, setRouletteHistory] = useState([]);
+  const [rouletteHistoryError, setRouletteHistoryError] = useState("");
+  const [rouletteHistoryLoading, setRouletteHistoryLoading] = useState(true);
   const [whatsAppTemplate, setWhatsAppTemplate] = useState("relance");
   const [whatsAppText, setWhatsAppText] = useState("");
 
   const load = useCallback(async () => {
-    const { ok, data } = await rpc("admin_client_card", { p_id: id });
-    if (ok && data) {
-      setD(data);
-      setF(data.client);
-      setWhatsAppText((current) => current || `Bonjour ${data.client.first_name},\n\nCela fait quelque temps que nous ne vous avons pas vu chez Pasta Go ! Nous serions ravis de vous retrouver bientôt. À très vite !\n\nPasta Go — More pasta. Less drama.`);
+    setRouletteHistoryLoading(true);
+    const [cardResult, rouletteResult] = await Promise.all([
+      rpc("admin_client_card", { p_id: id }),
+      rpc("admin_client_roulette_history", { p_client_id: id }),
+    ]);
+
+    if (cardResult.ok && cardResult.data) {
+      setD(cardResult.data);
+      setF(cardResult.data.client);
+      setWhatsAppText((current) => current || `Bonjour ${cardResult.data.client.first_name},\n\nCela fait quelque temps que nous ne vous avons pas vu chez Pasta Go ! Nous serions ravis de vous retrouver bientôt. À très vite !\n\nPasta Go — More pasta. Less drama.`);
     }
+
+    if (rouletteResult.ok) {
+      setRouletteHistory(asRouletteRows(rouletteResult.data));
+      setRouletteHistoryError("");
+    } else {
+      setRouletteHistory([]);
+      setRouletteHistoryError(rouletteResult.data?.message || "Impossible de charger l'historique de la roulette.");
+    }
+    setRouletteHistoryLoading(false);
   }, [rpc, id]);
   useEffect(() => { load(); }, [load]);
 
@@ -165,8 +196,7 @@ function Card({ id, rpc, back }) {
   const act = async (name, args, success) => {
     const { ok } = await rpc(name, args, success);
     if (!ok) return;
-    const { data } = await rpc("admin_client_card", { p_id: id }, success);
-    if (data) { setD(data); setF(data.client); }
+    await load();
   };
   const withReason = (name, key, value, label) => {
     const reason = window.prompt(`Motif : ${label}`);
@@ -271,6 +301,34 @@ function Card({ id, rpc, back }) {
           {r.status === "available" && <button onClick={() => withReason("cancel_reward", "p_reward", r.id, "annuler la récompense")}>Annuler la récompense</button>}
         </div>
       ))}
+
+      <h3>Historique de la roulette promotionnelle</h3>
+      {rouletteHistoryLoading && <p>Chargement de l'historique de la roulette…</p>}
+      {rouletteHistoryError && <p className="error-message" role="alert">{rouletteHistoryError}</p>}
+      {!rouletteHistoryLoading && !rouletteHistoryError && rouletteHistory.length === 0 && (
+        <p>Aucun cadeau de roulette enregistré pour ce client.</p>
+      )}
+      {rouletteHistory.map((r, index) => {
+        const status = r.status ?? r.reward_status;
+        const label = r.reward_label ?? r.label ?? r.reward_key ?? "Cadeau roulette";
+        const code = r.code ?? r.reward_code;
+        const created = r.created_at ?? r.reward_created_at ?? r.participant_created_at;
+        const redeemed = r.redeemed_at ?? r.last_redeemed_at;
+        const uses = r.uses_count;
+        const maxUses = r.max_uses;
+        return (
+          <div className="row" key={r.id ?? code ?? index}>
+            <span className="grow">
+              <strong>{label}</strong><br />
+              Code : {code || "-"} · Statut : {rouletteStatus(status)}<br />
+              Obtenu le {day(created)}
+              {r.expires_at && <> · Expire le {day(r.expires_at)}</>}
+              {redeemed && <> · Dernière utilisation : {time(redeemed)}</>}
+              {uses !== undefined && <> · Utilisations : {uses}{maxUses !== undefined ? ` / ${maxUses}` : ""}</>}
+            </span>
+          </div>
+        );
+      })}
 
       <h3>Commandes</h3>
       {d.orders.length === 0 && <p>Aucune commande pour l'instant.</p>}
