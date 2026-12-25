@@ -16,19 +16,10 @@ const whatsappNumber = (value) => {
   return number;
 };
 
-const css = `
-.ap{color:#2b1a10;background:#FFF8EC;padding:16px;max-width:760px;margin:auto}
-.ap button{border:1px solid #F26B1D;background:#fff;color:#2b1a10;padding:8px 12px;border-radius:6px;cursor:pointer}
-.ap button.on,.ap button.go{background:#F26B1D;color:#fff}
-.ap input,.ap select,.ap textarea{padding:8px;border:1px solid #c9b8a6;border-radius:6px;min-width:0;background:#fff;color:#2b1a10}
-.ap textarea{width:100%;box-sizing:border-box;min-height:110px;font:inherit}
-.ap .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #eadcc8}
-.ap .grow{flex:1}
-.ap .msg{padding:10px;border-left:4px solid #F26B1D;background:#fff}
-`;
-
-export default function AdminPlus({ supabase, onBack }) {
-  const [tab, setTab] = useState("stats");
+export default function AdminPlus({ supabase, onBack, activeTab, onTabChange }) {
+  const [internalTab, setInternalTab] = useState("stats");
+  const tab = activeTab || internalTab;
+  const setTab = onTabChange || setInternalTab;
   const [msg, setMsg] = useState("");
 
   // Appel d'une fonction SQL ; renvoie { ok, data } et affiche les erreurs
@@ -40,19 +31,11 @@ export default function AdminPlus({ supabase, onBack }) {
 
   return (
     <div className="ap">
-      <style>{css}</style>
-      <div className="row">
-        {onBack && <button onClick={onBack}>Retour à la caisse</button>}
-        {[["stats", "Statistiques"], ["clients", "Clients"], ["rewards", "Récompenses"], ["staff", "Équipe"], ["winners", "🎁 Gagnants de la roulette"]].map(([k, label]) => (
-          <button key={k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setMsg(""); }}>{label}</button>
-        ))}
-      </div>
       {msg && <p className="msg" role="status">{msg}</p>}
       {tab === "stats" && <Stats supabase={supabase} />}
       {tab === "clients" && <Clients rpc={rpc} />}
       {tab === "rewards" && <Program rpc={rpc} />}
       {tab === "staff" && <Staff rpc={rpc} />}
-{tab === "winners" && <Winners rpc={rpc} />}
     </div>
   );
 }
@@ -325,100 +308,5 @@ function Staff({ rpc }) {
         </div>
       ))}
     </>
-  );
-}
-
-
-function Winners({ rpc }) {
-  const [winners, setWinners] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const loadWinners = useCallback(async () => {
-    setLoading(true);
-    const result = await rpc(
-      "roulette_admin_winners",
-      {},
-      "Liste des gagnants actualisée."
-    );
-
-    if (result.ok) {
-      setWinners(Array.isArray(result.data) ? result.data : []);
-    }
-
-    setLoading(false);
-  }, [rpc]);
-
-  useEffect(() => {
-    loadWinners();
-  }, [loadWinners]);
-
-  const statusLabel = (status) => {
-    const labels = {
-      available: "Disponible",
-      used: "Utilisé",
-      redeemed: "Utilisé",
-      cancelled: "Annulé",
-      expired: "Expiré"
-    };
-    return labels[status] || status || "-";
-  };
-
-  return (
-    <div>
-      <div style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 12,
-        marginBottom: 18
-      }}>
-        <h2>🎁 Gagnants de la roulette</h2>
-        <button onClick={loadWinners} disabled={loading}>
-          {loading ? "Chargement..." : "Actualiser"}
-        </button>
-      </div>
-
-      {loading ? (
-        <p>Chargement des gagnants...</p>
-      ) : winners.length === 0 ? (
-        <p>Aucun gagnant pour le moment.</p>
-      ) : (
-        <div style={{ overflowX: "auto", width: "100%" }}>
-          <table style={{
-            width: "100%",
-            minWidth: 850,
-            borderCollapse: "collapse",
-            fontSize: 13
-          }}>
-            <thead>
-              <tr>
-                {["Prénom", "Téléphone", "Cadeau", "Code", "Date du gain", "Utilisations", "Statut"].map((label) => (
-                  <th key={label} style={{
-                    textAlign: "left",
-                    padding: 10,
-                    borderBottom: "2px solid #d8c3a5",
-                    whiteSpace: "nowrap"
-                  }}>{label}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {winners.map((w, i) => (
-                <tr key={w.code || `${w.phone}-${i}`}>
-                  <td style={{ padding: 10, borderBottom: "1px solid #eee" }}>{w.first_name || "-"}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid #eee" }}>{w.phone || "-"}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid #eee" }}>{w.reward_label || "-"}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid #eee", fontWeight: 700 }}>{w.code || "-"}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid #eee", whiteSpace: "nowrap" }}>{time(w.reward_created_at || w.participant_created_at)}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid #eee" }}>{w.uses_count ?? 0} / {w.max_uses ?? 1}</td>
-                  <td style={{ padding: 10, borderBottom: "1px solid #eee" }}>{statusLabel(w.reward_status)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }

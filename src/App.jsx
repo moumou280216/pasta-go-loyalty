@@ -1,373 +1,723 @@
-import { useEffect, useMemo, useState } from 'react'
-import {
-  ArrowRight, Check, ChefHat, CircleHelp, Copy, Gift, Instagram,
-  LockKeyhole, LogOut, RefreshCw, ShieldCheck, Sparkles, Ticket, UserRound, X
-} from 'lucide-react'
-import { supabase, supabaseConfigured } from './supabase'
 
-const rewardOrder = [
-  'monthly_pasta', 'free_bowl', 'second_bowl_half', 'discount_30',
-  'free_drink', 'discount_15', 'extra_cheese', 'discount_10'
-]
+import { useState, useEffect } from 'react'
+import { LayoutDashboard, Users, Gift, UserRoundCog, ScanLine, LogOut, ChevronRight, Utensils, ArrowLeft, ShieldCheck } from 'lucide-react'
+import { supabase } from './supabase'
+import { QRCodeSVG } from 'qrcode.react'
+import { Html5QrcodeScanner } from 'html5-qrcode'
+import AdminPlus from './AdminPlus'
+import './style.css'
 
-const rewardNames = {
-  monthly_pasta: '4 Pasta Bowls offertes',
-  free_bowl: 'Une Pasta Bowl offerte',
-  second_bowl_half: 'Deuxième Bowl à -50%',
-  discount_30: '-30% sur votre prochaine commande',
-  free_drink: 'Une boisson offerte',
-  discount_15: '-15% sur votre prochaine commande',
-  extra_cheese: 'Extra Cheese offert',
-  discount_10: '-10% sur votre prochaine commande'
+const rewardLabel = tier =>
+  tier.type === 'free_dish'
+    ? 'un plat au choix offert'
+    : `-${tier.percent}% sur toute la commande`
+
+// Bannière de fête avec confettis
+function Celebration({ title, text }) {
+  return (
+    <div role="status" style={{ position: 'relative', overflow: 'hidden', textAlign: 'center', padding: '24px 16px', margin: '16px 0', borderRadius: 16, background: '#e96b26', color: '#fff' }}>
+      <style>{'@keyframes confetti { from { transform: translateY(-30px) rotate(0); opacity: 1 } to { transform: translateY(170px) rotate(360deg); opacity: 0 } }'}</style>
+      {Array.from({ length: 14 }, (_, i) => (
+        <span key={i} aria-hidden="true" style={{ position: 'absolute', top: 0, left: `${i * 7 + 2}%`, opacity: 0, animation: `confetti 2.5s ease-in ${(i % 5) * 0.3}s 3` }}>
+          {['🎉', '✨', '🎊', '🍝'][i % 4]}
+        </span>
+      ))}
+      <div style={{ fontSize: 40 }}>🎉</div>
+      <strong style={{ display: 'block', fontSize: 22 }}>{title}</strong>
+      <span>{text}</span>
+    </div>
+  )
 }
 
 function App() {
-  const [page, setPage] = useState(window.location.pathname.startsWith('/staff') ? 'staff' : 'play')
-  const [phone, setPhone] = useState('')
+  // Navigation
+  const [view, setView] = useState('client')
+  const [adminSection, setAdminSection] = useState('stats')
+
+  // Client
   const [firstName, setFirstName] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [spinning, setSpinning] = useState(false)
-  const [rotation, setRotation] = useState(0)
-  const [result, setResult] = useState(null)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [phone, setPhone] = useState('')
+  const [dateOfBirth, setDateOfBirth] = useState('')
+  const [consent, setConsent] = useState(false)
+  const [card, setCard] = useState(null)
+  const [clientLoading, setClientLoading] = useState(false)
+  const [clientMode, setClientMode] = useState('register')
+  const [celebration, setCelebration] = useState(null)
+
+  // Personnel
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [staff, setStaff] = useState(null)
   const [staffLoading, setStaffLoading] = useState(false)
-  const [giftCode, setGiftCode] = useState('')
-  const [giftLoading, setGiftLoading] = useState(false)
-  const [giftResult, setGiftResult] = useState(null)
-  const [stats, setStats] = useState(null)
-  const [statsLoading, setStatsLoading] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [passwordResetLoading, setPasswordResetLoading] = useState(false)
 
-  const rewardIndex = useMemo(
-    () => Math.max(0, rewardOrder.indexOf(result?.reward_key)),
-    [result]
-  )
+  // Caisse
+  const [scannerActive, setScannerActive] = useState(false)
+  const [cashierCard, setCashierCard] = useState(null)
+  const [scannedQr, setScannedQr] = useState('')
+  const [ticket, setTicket] = useState('')
+  const [reason, setReason] = useState('')
+  const [orderLoading, setOrderLoading] = useState(false)
 
+  // Messages
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  // Vérifier la session du personnel au démarrage
   useEffect(() => {
-    const onPop = () => setPage(window.location.pathname.startsWith('/staff') ? 'staff' : 'play')
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
+    let mounted = true
 
-  useEffect(() => {
-    if (!supabaseConfigured) return
-    let alive = true
+    async function restoreStaffSession() {
+      const { data } = await supabase.auth.getSession()
+      const session = data?.session
 
-    const restore = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session || !alive) return
-      const { data: role } = await supabase.rpc('my_role')
-      if (alive && ['admin', 'cashier'].includes(role)) {
-        setStaff({ email: session.user.email, role })
-      } else if (session) {
+      if (!session) return
+
+      const { data: role, error: roleError } =
+        await supabase.rpc('my_role')
+
+      if (!mounted) return
+
+      if (roleError || !['admin', 'cashier'].includes(role)) {
         await supabase.auth.signOut()
+        return
       }
-    }
-    restore()
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (event) => {
-      if (event === 'SIGNED_OUT' && alive) {
-        setStaff(null)
-        setStats(null)
-        setGiftResult(null)
-      }
-    })
+      setStaff({
+        email: session.user.email,
+        role
+      })
+    }
+
+    restoreStaffSession()
+
+    const { data: listener } =
+      supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          if (mounted) {
+            setError('')
+            setSuccess('')
+            setNewPassword('')
+            setConfirmNewPassword('')
+            setView('passwordReset')
+          }
+          return
+        }
+
+        if (event === 'SIGNED_OUT' || !session) {
+          if (mounted) setStaff(null)
+        }
+      })
+
     return () => {
-      alive = false
+      mounted = false
       listener.subscription.unsubscribe()
     }
   }, [])
 
+  // Restaurer automatiquement la carte client sur cet appareil
   useEffect(() => {
-    if (staff) {
-      window.history.replaceState({}, '', '/staff')
-      setPage('staff')
-      if (staff.role === 'admin') loadStats()
-    } else if (page === 'staff') {
-      window.history.replaceState({}, '', '/staff')
-    } else {
-      window.history.replaceState({}, '', '/')
-    }
-  }, [staff])
+    let mounted = true
 
-  async function spin() {
-    setError('')
-    setNotice('')
-    setResult(null)
-    if (!phone.trim()) return setError('Saisissez votre numéro de téléphone.')
-    if (!/^(?:\+?216)?[\s.-]*[0-9\s.-]{8,}$/.test(phone.trim())) {
-      return setError('Saisissez un numéro tunisien valide.')
+    async function restoreClientCard() {
+      const token = localStorage.getItem('pasta_go_access_token')
+      if (!token) return
+
+      setClientLoading(true)
+      try {
+        const { data, error: cardError } = await supabase.rpc('get_card', {
+          p_token: token
+        })
+
+        if (cardError) throw cardError
+        if (!mounted) return
+
+        if (data?.first_name) {
+          setCard(data)
+        } else {
+          localStorage.removeItem('pasta_go_access_token')
+        }
+      } catch (err) {
+        console.error('Restauration carte client :', err)
+        if (mounted) {
+          // On garde le jeton : une coupure réseau ne doit pas faire perdre la carte
+          setError('Impossible de charger votre carte pour le moment. Vérifiez votre connexion puis actualisez la page.')
+        }
+      } finally {
+        if (mounted) setClientLoading(false)
+      }
     }
-    setLoading(true)
+
+    restoreClientCard()
+    return () => { mounted = false }
+  }, [])
+
+  // Actualiser la carte affichée pour voir les nouvelles commandes
+  useEffect(() => {
+    if (!card || view !== 'client') return
+
+    let active = true
+    const timer = setInterval(async () => {
+      const token = localStorage.getItem('pasta_go_access_token')
+      if (!token || document.hidden) return
+      const { data } = await supabase.rpc('get_card', { p_token: token })
+      if (active && data?.first_name) setCard(data)
+    }, 10000)
+
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [card?.qr_code, view])
+
+  // Inscription client et création de la carte
+  async function handleRegister() {
+    setError('')
+    setSuccess('')
+
+    if (!firstName.trim()) {
+      setError('Saisissez votre prénom.')
+      return
+    }
+
+    if (!phone.trim()) {
+      setError('Saisissez votre numéro de téléphone.')
+      return
+    }
+
+    if (!dateOfBirth) {
+      setError('Saisissez votre date de naissance.')
+      return
+    }
+
+    if (!consent) {
+      setError('Vous devez accepter le consentement pour créer votre carte.')
+      return
+    }
+
+    setClientLoading(true)
+
     try {
-      const { data, error: rpcError } = await supabase.rpc('roulette_spin', {
-        p_phone: phone.trim(),
-        p_first_name: firstName.trim() || null
+      const { data: token, error: registerError } = await supabase.rpc(
+        'register_client',
+        {
+          p_first_name: firstName.trim(),
+          p_phone: phone.trim(),
+          p_date_of_birth: dateOfBirth,
+          p_consent: consent
+        }
+      )
+
+      if (registerError) throw registerError
+      if (!token) throw new Error('La création de votre carte a échoué.')
+
+      const { data, error: cardError } = await supabase.rpc('get_card', {
+        p_token: token
       })
-      if (rpcError) throw rpcError
-      if (!data?.success || !data?.code) throw new Error('Le tirage n’a pas pu être effectué.')
-      const idx = rewardOrder.indexOf(data.reward_key)
-      if (idx < 0) throw new Error('Récompense inconnue. Contactez Pasta Go.')
-      setSpinning(true)
-      setRotation(prev => prev + 1800 + (360 - (idx * 45 + 22.5)))
-      window.setTimeout(() => {
-        setResult(data)
-        setSpinning(false)
-      }, 4800)
-    } catch (e) {
-      setError(e.message || 'Une erreur est survenue. Réessayez.')
-      setSpinning(false)
+
+      if (cardError) throw cardError
+      if (!data?.first_name) {
+        throw new Error('Votre carte a été créée, mais elle ne peut pas être chargée.')
+      }
+
+      localStorage.setItem('pasta_go_access_token', token)
+      setCard(data)
+      setFirstName('')
+      setPhone('')
+      setDateOfBirth('')
+      setConsent(false)
+      setError('')
+      setSuccess('Votre carte de fidélité Pasta Go a été créée !')
+    } catch (err) {
+      console.error('Inscription client :', err)
+      setError(
+        err.message?.includes('déjà une carte') || err.code === '23505'
+          ? 'Ce numéro possède déjà une carte. Utilisez « J’ai déjà une carte ».'
+          : (err.message || 'Inscription impossible. Vérifiez vos informations et réessayez.')
+      )
     } finally {
-      setLoading(false)
+      setClientLoading(false)
     }
   }
 
-  async function login(e) {
-    e.preventDefault()
+  // Connexion d'un client existant
+  async function handleClientLogin() {
     setError('')
-    setNotice('')
-    setStaffLoading(true)
+    setSuccess('')
+
+    if (!phone.trim() || !dateOfBirth) {
+      setError('Saisissez votre numéro de téléphone et votre date de naissance.')
+      return
+    }
+
+    setClientLoading(true)
+
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email: email.trim(), password
+      const { data: token, error: loginError } = await supabase.rpc('login_client', {
+        p_phone: phone.trim(),
+        p_date_of_birth: dateOfBirth
       })
+
+      if (loginError) throw loginError
+      if (!token) {
+        setError('Numéro ou date de naissance incorrect. Après 5 erreurs, patientez 15 minutes.')
+        return
+      }
+
+      const { data, error: cardError } = await supabase.rpc('get_card', {
+        p_token: token
+      })
+
+      if (cardError) throw cardError
+      if (!data?.first_name) throw new Error('Carte introuvable.')
+
+      localStorage.setItem('pasta_go_access_token', token)
+      setCard(data)
+      setPhone('')
+      setDateOfBirth('')
+    } catch (err) {
+      console.error('Connexion client :', err)
+      setError('Connexion impossible pour le moment. Réessayez.')
+    } finally {
+      setClientLoading(false)
+    }
+  }
+
+  // Déconnexion client
+  function handleClientLogout() {
+    if (!window.confirm('Voulez-vous vous déconnecter ? Vous pourrez revenir avec votre numéro et votre date de naissance.')) return
+
+    localStorage.removeItem('pasta_go_access_token')
+    setCard(null)
+    setFirstName('')
+    setPhone('')
+    setDateOfBirth('')
+    setConsent(false)
+    setError('')
+    setSuccess('')
+  }
+
+  // Connexion personnel
+  async function handleStaffLogin() {
+    setError('')
+    setSuccess('')
+
+    if (!email.trim() || !password) {
+      setError('Saisissez votre e-mail et votre mot de passe.')
+      return
+    }
+
+    setStaffLoading(true)
+
+    try {
+      const { data, error: authError } =
+        await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password
+        })
+
       if (authError) throw authError
-      const { data: role, error: roleError } = await supabase.rpc('my_role')
+
+      const { data: role, error: roleError } =
+        await supabase.rpc('my_role')
+
       if (roleError) throw roleError
+
       if (!['admin', 'cashier'].includes(role)) {
         await supabase.auth.signOut()
-        throw new Error('Ce compte ne possède pas les droits administrateur ou caissier.')
+        throw new Error(
+          'Accès refusé. Votre compte ne possède pas le rôle admin ou cashier, ou est désactivé.'
+        )
       }
-      setStaff({ email: data.user.email, role })
+
+      setStaff({
+        email: data.user.email,
+        role
+      })
+
       setPassword('')
-    } catch (e) {
-      setError(e.message || 'Connexion impossible.')
+      setError('')
+      setView('cashier')
+    } catch (err) {
+      console.error('Connexion personnel :', err)
+      setError(
+        err.message || 'Connexion impossible. Vérifiez vos identifiants.'
+      )
     } finally {
       setStaffLoading(false)
     }
   }
 
-  async function logout() {
-    await supabase.auth.signOut()
-    setStaff(null)
-    setPage('play')
-    window.history.replaceState({}, '', '/')
-  }
-
-  async function redeem(e) {
-    e.preventDefault()
+  // Demander un lien de réinitialisation du mot de passe personnel
+  async function handleForgotPassword() {
     setError('')
-    setNotice('')
-    setGiftResult(null)
-    if (!giftCode.trim()) return setError('Saisissez le code cadeau.')
-    setGiftLoading(true)
+    setSuccess('')
+
+    if (!email.trim()) {
+      setError('Saisissez votre adresse e-mail pour recevoir le lien.')
+      return
+    }
+
+    setPasswordResetLoading(true)
+
     try {
-      const { data, error: rpcError } = await supabase.rpc('roulette_redeem', {
-        p_code: giftCode.trim()
-      })
-      if (rpcError) throw rpcError
-      if (!data?.success) throw new Error('La validation du cadeau a échoué.')
-      setGiftResult(data)
-      setGiftCode('')
-      setNotice(data.status === 'redeemed'
-        ? 'Cadeau entièrement utilisé.'
-        : `Cadeau validé. Il reste ${data.remaining_uses} utilisation(s).`)
-    } catch (e) {
-      setError(e.message || 'Impossible de valider ce code.')
+      const { error: resetError } =
+        await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/`
+        })
+
+      if (resetError) throw resetError
+
+      setSuccess('Si cette adresse correspond à un compte autorisé, un e-mail de réinitialisation va être envoyé.')
+    } catch (err) {
+      console.error('Demande de réinitialisation :', err)
+      setError(err.message || 'Impossible d’envoyer le lien de réinitialisation.')
     } finally {
-      setGiftLoading(false)
+      setPasswordResetLoading(false)
     }
   }
 
-  async function loadStats() {
-    if (!supabase || staff?.role !== 'admin') return
-    setStatsLoading(true)
+  // Enregistrer le nouveau mot de passe après ouverture du lien reçu par e-mail
+  async function handleUpdatePassword() {
+    setError('')
+    setSuccess('')
+
+    if (newPassword.length < 8) {
+      setError('Le nouveau mot de passe doit contenir au moins 8 caractères.')
+      return
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setError('Les deux mots de passe ne correspondent pas.')
+      return
+    }
+
+    setPasswordResetLoading(true)
+
     try {
-      const { data, error: rpcError } = await supabase.rpc('roulette_admin_stats')
-      if (rpcError) throw rpcError
-      setStats(data)
-    } catch (e) {
-      setError(e.message || 'Impossible de charger les statistiques.')
+      const { error: updateError } =
+        await supabase.auth.updateUser({ password: newPassword })
+
+      if (updateError) throw updateError
+
+      await supabase.auth.signOut()
+      setNewPassword('')
+      setConfirmNewPassword('')
+      setPassword('')
+      setView('staffLogin')
+      setSuccess('Mot de passe modifié. Vous pouvez maintenant vous connecter.')
+    } catch (err) {
+      console.error('Modification du mot de passe :', err)
+      setError(err.message || 'Impossible de modifier le mot de passe.')
     } finally {
-      setStatsLoading(false)
+      setPasswordResetLoading(false)
     }
   }
 
-  async function copyCode() {
+  // Déconnexion personnel
+  async function handleStaffLogout() {
+    await supabase.auth.signOut()
+
+    setStaff(null)
+    setCashierCard(null)
+    setCelebration(null)
+    setScannedQr('')
+    setScannerActive(false)
+    setTicket('')
+    setReason('')
+    setEmail('')
+    setPassword('')
+    setError('')
+    setSuccess('')
+    setView('client')
+  }
+
+  // Vérification du QR et récupération de la fiche client
+  async function handleQrScan(qrValue) {
+    setError('')
+    setSuccess('')
+
     try {
-      await navigator.clipboard.writeText(result.code)
-      setNotice('Code cadeau copié.')
-    } catch {
-      setNotice('Copie impossible : notez votre code.')
+      const { data, error: qrError } =
+        await supabase.rpc('staff_get_card_by_qr', {
+          p_qr: qrValue.trim()
+        })
+
+      if (qrError) throw qrError
+
+      if (!data || !data.client_id) {
+        throw new Error('Carte client introuvable.')
+      }
+
+      setCelebration(null)
+      setScannedQr(qrValue.trim())
+      setCashierCard(data)
+      setScannerActive(false)
+      setTicket('')
+      setReason('')
+    } catch (err) {
+      console.error('Scan QR :', err)
+      setError(err.message || 'QR code invalide.')
     }
   }
 
-  if (!supabaseConfigured) {
-    return (
-      <main className="setup-screen">
-        <div className="setup-card">
-          <div className="brand-mark"><ChefHat size={24} /></div>
-          <p className="eyebrow">PASTA GO · CONFIGURATION</p>
-          <h1>Connexion Supabase manquante</h1>
-          <p>Créez le fichier <code>.env</code> à la racine du projet et renseignez les deux variables indiquées dans le fichier <code>.env.example</code>.</p>
-        </div>
-      </main>
-    )
+  // Scanner QR avec caméra
+  useEffect(() => {
+    if (!scannerActive || view !== 'cashier' || cashierCard) {
+      return
+    }
+
+    let scanner
+    let alreadyScanned = false
+
+    try {
+      scanner = new Html5QrcodeScanner(
+        'qr-reader',
+        {
+          fps: 10,
+          qrbox: { width: 230, height: 230 },
+          aspectRatio: 1
+        },
+        false
+      )
+
+      scanner.render(async (decodedText) => {
+        if (alreadyScanned) return
+        alreadyScanned = true
+
+        try {
+          await scanner.clear()
+        } catch (err) {
+          console.warn(err)
+        }
+
+        await handleQrScan(decodedText)
+      }, () => {})
+    } catch (err) {
+      console.error('Scanner :', err)
+      setError('Impossible de démarrer la caméra.')
+      setScannerActive(false)
+    }
+
+    return () => {
+      if (scanner) {
+        scanner.clear().catch(() => {})
+      }
+    }
+  }, [scannerActive, view, cashierCard])
+
+  // Confirmation de commande
+  async function handleAddOrder() {
+    if (!cashierCard || !staff) return
+
+    setError('')
+    setSuccess('')
+
+    if (!window.crypto?.randomUUID) {
+      setError('Navigateur incompatible avec la validation sécurisée.')
+      return
+    }
+
+    if (staff.role === 'admin' && reason.trim().length > 500) {
+      setError('Le motif ne doit pas dépasser 500 caractères.')
+      return
+    }
+
+    setOrderLoading(true)
+    setCelebration(null)
+
+    // Un identifiant unique par tentative
+    const requestId = window.crypto.randomUUID()
+
+    try {
+      const { data, error: orderError } =
+        await supabase.rpc('add_order', {
+          p_client: cashierCard.client_id,
+          p_request: requestId,
+          p_ticket: ticket.trim() || null,
+          p_keep: true,
+          p_reason:
+            staff.role === 'admin'
+              ? reason.trim() || null
+              : null
+        })
+
+      if (orderError) throw orderError
+
+      if (!data) {
+        throw new Error('Réponse invalide du serveur.')
+      }
+
+      const unlocked = cashierTiers.find(t => Number(t.at) === Number(data.position))
+      if (unlocked && !data.duplicate) setCelebration(unlocked)
+
+      setSuccess(
+        data.duplicate
+          ? `Cette commande a déjà été enregistrée. Position : ${data.position}.`
+          : `Commande validée ! Progression : ${data.position}.`
+      )
+
+      // Actualiser la fiche client après validation
+      const qrValue = scannedQr
+
+      if (qrValue) {
+        const { data: updatedCard, error: refreshError } =
+          await supabase.rpc('staff_get_card_by_qr', {
+            p_qr: qrValue
+          })
+
+        if (!refreshError && updatedCard) {
+          setCashierCard(updatedCard)
+        } else {
+          setCashierCard(null)
+          setSuccess('Commande enregistrée. Scannez à nouveau la carte pour actualiser.')
+        }
+      } else {
+        setCashierCard(null)
+      }
+
+      setTicket('')
+      setReason('')
+    } catch (err) {
+      console.error('Validation commande :', err)
+      setError(
+        err.message || 'Impossible de valider la commande.'
+      )
+    } finally {
+      setOrderLoading(false)
+    }
   }
+
+  // Données carte client
+  const tiers = Array.isArray(card?.program?.tiers)
+    ? card.program.tiers
+    : []
+
+  const count = Number(card?.count || 0)
+
+  // Longueur du cycle (11 si le serveur ne la renvoie pas)
+  const cycleLength = Number(card?.program?.cycle_length) || 11
+  const cashierCycleLength = Number(cashierCard?.program?.cycle_length) || 11
+
+  // Données caisse
+  const cashierTiers = Array.isArray(cashierCard?.program?.tiers)
+    ? cashierCard.program.tiers
+    : []
+
+  const cashierCount = Number(cashierCard?.count || 0)
+
+  // Retour à l'accueil client
+  function backToClient() {
+    setView('client')
+    setError('')
+    setSuccess('')
+  }
+
+  const isStaffArea = view === 'cashier' || view === 'admin'
+  const adminNav = [
+    { id: 'stats', label: 'Vue d’ensemble', icon: LayoutDashboard },
+    { id: 'clients', label: 'Clients', icon: Users },
+    { id: 'rewards', label: 'Fidélité & récompenses', icon: Gift },
+    { id: 'staff', label: 'Équipe', icon: UserRoundCog },
+  ]
+
+  const pageTitle = view === 'cashier'
+    ? 'Espace caisse'
+    : ({ stats: 'Vue d’ensemble', clients: 'Gestion des clients', rewards: 'Fidélité & récompenses', staff: 'Gestion de l’équipe' }[adminSection] || 'Administration')
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="/" onClick={e => { e.preventDefault(); setPage('play'); setResult(null); window.history.pushState({}, '', '/') }}>
-          <span className="brand-icon"><ChefHat size={22} /></span>
-          <span>PASTA GO<span className="brand-dot">.</span><small>MORE PASTA. LESS DRAMA.</small></span>
-        </a>
-        <div className="top-actions">
-          {staff ? (
-            <button className="nav-link" onClick={logout}><LogOut size={16} /> Déconnexion</button>
-          ) : (
-            <button className="nav-link" onClick={() => { setPage('staff'); window.history.pushState({}, '', '/staff'); setError('') }}>
-              <LockKeyhole size={16} /> Espace équipe
+    <main className={`pg-app ${isStaffArea ? 'pg-app-staff' : 'pg-app-public'}`}>
+      {!isStaffArea ? (
+        <div className="public-shell">
+          <header className="public-header">
+            <button className="brand-lockup" type="button" onClick={backToClient} aria-label="Pasta Go accueil">
+              <span className="brand-mark"><Utensils size={21} strokeWidth={2.5} /></span>
+              <span className="brand-copy"><strong>PASTA GO<span>.</span></strong><small>MORE PASTA. LESS DRAMA.</small></span>
             </button>
-          )}
-        </div>
-      </header>
+            <span className="public-header-note">FRESH PASTA · GOOD MOOD</span>
+          </header>
 
-      {page === 'play' && !staff && (
-        <main className="hero-layout">
-          <section className="hero-copy">
-            <div className="pill"><Sparkles size={14} /> PASTA · FUN · GOOD VIBES</div>
-            <h1>SPIN IT. WIN IT. <em>EAT IT.</em></h1>
-            <p className="hero-lead">La pasta, les surprises et du <em>fun</em> à chaque tour !</p>
-            <div className="hero-points">
-              <span><Check size={16} /> Participation gratuite</span>
-              <span><Check size={16} /> Une seule participation par numéro</span>
-            </div>
-            <div className="social-actions">
-              <a className="instagram-cta instagram-cta-main" href="https://www.instagram.com/pastago_tn/" target="_blank" rel="noreferrer">
-                <Instagram size={22} /> S'ABONNER SUR INSTAGRAM <ArrowRight size={19} />
-              </a>
-              <a className="instagram-cta instagram-cta-alt" href="https://www.instagram.com/pastago_tn/" target="_blank" rel="noreferrer">
-                <Instagram size={20} /> SUIVRE PASTA GO <span>@pastago_tn</span>
-              </a>
-            </div>
-          </section>
-
-          <section className="game-card">
-            <div className="game-card-head">
-              <div><span className="eyebrow">PASTA GO SPECIAL</span><h2>La roulette</h2></div>
-              <span className="sparkle-badge"><Gift size={20} /></span>
-            </div>
-            {!result ? (
-              <>
-                <div className={`wheel-wrap ${spinning ? 'is-spinning' : ''}`}>
-                  <div className="wheel-pointer" />
-                  <div className="wheel" style={{ transform: `rotate(${rotation}deg)` }}>
-                    {rewardOrder.map((key, i) => {
-                      const wheelLabels = {
-                        monthly_pasta: '4 FREE\nPASTA BOWLS',
-                        free_bowl: '1 FREE\nPASTA BOWL',
-                        second_bowl_half: '2ND BOWL\n50% OFF',
-                        discount_30: '30% OFF\nNEXT ORDER',
-                        free_drink: 'FREE\nDRINK',
-                        discount_15: '15% OFF\nNEXT ORDER',
-                        extra_cheese: 'FREE EXTRA\nCHEESE',
-                        discount_10: '10% OFF\nNEXT ORDER'
-                      }
-                      const angle = i * 45 + 22.5
-                      return (
-                        <div className="wheel-label" key={key} style={{ transform: `rotate(${angle}deg) translateY(clamp(-145px, -33vw, -112px)) rotate(-${angle}deg)` }}>
-                          <span>{wheelLabels[key]}</span>
-                        </div>
-                      )
-                    })}
-                    <div className="wheel-center">
-                      <img src="/pasta-go-logo.webp" alt="Pasta Go" />
-                    </div>
+          {view === 'client' && (
+            <section className="public-content">
+              {!card ? (
+                <div className="client-auth-layout">
+                  <div className="client-intro">
+                    <span className="pg-kicker">PASTA GO LOYALTY CLUB</span>
+                    <h1>Les bonnes pâtes<br /><em>méritent</em> des cadeaux.</h1>
+                    <p>Rejoignez notre programme de fidélité et profitez de récompenses à chaque étape.</p>
+                    <div className="intro-points"><span><i>01</i> Inscription gratuite</span><span><i>02</i> Cumulez vos commandes</span><span><i>03</i> Débloquez vos avantages</span></div>
+                    <div className="intro-sticker">PASTA<br />LOVER<br /><b>CLUB</b></div>
+                  </div>
+                  <div className="pg-panel auth-panel">
+                    <div className="panel-topline"><span className="pg-kicker">VOTRE ESPACE PERSONNEL</span><span className="pg-live-dot">● EN LIGNE</span></div>
+                    <h2>{clientLoading ? 'Chargement…' : clientMode === 'login' ? 'Ravi de vous revoir.' : 'On garde une place pour vous.'}</h2>
+                    <p className="panel-description">{clientMode === 'login' ? 'Retrouvez votre carte avec vos informations.' : 'Créez votre carte en quelques instants.'}</p>
+                    {clientMode === 'register' && <label className="pg-field"><span>Prénom</span><input type="text" autoComplete="given-name" placeholder="Votre prénom" value={firstName} onChange={e => setFirstName(e.target.value)} /></label>}
+                    <label className="pg-field"><span>Numéro de téléphone</span><input type="tel" autoComplete="tel" placeholder="Votre numéro de téléphone" value={phone} onChange={e => setPhone(e.target.value)} /></label>
+                    <label className="pg-field"><span>Date de naissance</span><input type="date" autoComplete="bday" max={new Date().toISOString().slice(0, 10)} value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} /></label>
+                    {clientMode === 'register' && <label className="pg-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>J’accepte l’utilisation de mes informations pour la gestion de ma carte de fidélité Pasta Go.</span></label>}
+                    {error && <p className="pg-alert pg-alert-error" role="alert">{error}</p>}
+                    {success && <p className="pg-alert pg-alert-success" role="status">{success}</p>}
+                    <button className="pg-button pg-button-primary pg-button-wide" type="button" onClick={clientMode === 'login' ? handleClientLogin : handleRegister} disabled={clientLoading}>{clientLoading ? 'PATIENTEZ…' : clientMode === 'login' ? 'ME CONNECTER' : 'CRÉER MA CARTE'}<ChevronRight size={18} /></button>
+                    <button className="pg-button pg-button-quiet pg-button-wide" type="button" onClick={() => { setError(''); setSuccess(''); setClientMode(clientMode === 'login' ? 'register' : 'login') }} disabled={clientLoading}>{clientMode === 'login' ? 'CRÉER UNE NOUVELLE CARTE' : 'J’AI DÉJÀ UNE CARTE'}</button>
+                    <p className="pg-help-text">Votre carte sera conservée automatiquement sur cet appareil.</p>
                   </div>
                 </div>
-                <div className="form-intro"><strong>Prêt à jouer ?</strong><span>Entrez vos coordonnées pour lancer la roue.</span></div>
-                <form className="play-form" onSubmit={e => { e.preventDefault(); spin() }}>
-                  <label>Votre numéro de téléphone</label>
-                  <div className="input-wrap"><span className="phone-prefix">+216</span><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="XX XXX XXX" inputMode="tel" autoComplete="tel" /></div>
-                  <label>Votre prénom <span className="optional">(facultatif)</span></label>
-                  <div className="input-wrap"><UserRound size={17} /><input value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="Comment vous appelez-vous ?" autoComplete="given-name" /></div>
-                  {error && <div className="alert error"><X size={16} />{error}</div>}
-                  <button className="primary-button" disabled={loading || spinning}>
-                    {loading || spinning ? 'LA ROUE TOURNE…' : <>JOUER À LA ROULETTE <ArrowRight size={18} /></>}
-                  </button>
-                  <p className="legal-note"><ShieldCheck size={14} /> Votre numéro sert uniquement à limiter les participations multiples.</p>
-                </form>
-              </>
-            ) : (
-              <div className="result-panel">
-                <div className="result-confetti">🎉</div>
-                <span className="eyebrow">FÉLICITATIONS !</span>
-                <h2>Vous avez gagné</h2>
-                <p className="prize-name">{result.reward_label || rewardNames[result.reward_key]}</p>
-                {result.reward_key === 'monthly_pasta' && <p className="prize-detail">Votre cadeau comprend 4 Pasta Bowls, à raison d'une par semaine.</p>}
-                <div className="code-box"><span>VOTRE CODE CADEAU</span><strong>{result.code}</strong><button type="button" onClick={copyCode}><Copy size={15} /> Copier</button></div>
-                <p className="redeem-hint"><Ticket size={16} /> Présentez ce code à la caisse de Pasta Go.</p>
-                {notice && <div className="alert success"><Check size={16} />{notice}</div>}
-                <button className="outline-button" onClick={() => { setResult(null); setPhone(''); setFirstName(''); setNotice(''); setError('') }}>Fermer</button>
-              </div>
-            )}
-          </section>
-          <footer className="page-footer"><span className="footer-slogan">MORE PASTA. LESS DRAMA. ♥</span><small>© {new Date().getFullYear()} PASTA GO · STREET FOOD</small></footer>
-        </main>
-      )}
-
-      {page === 'staff' && !staff && (
-        <main className="staff-login-wrap">
-          <form className="staff-login-card" onSubmit={login}>
-            <span className="staff-icon"><LockKeyhole size={24} /></span>
-            <p className="eyebrow">ACCÈS SÉCURISÉ</p>
-            <h1>Espace équipe</h1>
-            <p className="muted">Connectez-vous avec votre compte administrateur ou caissier.</p>
-            <label>Adresse e-mail</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nom@pastago.tn" autoComplete="username" required />
-            <label>Mot de passe</label>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Votre mot de passe" autoComplete="current-password" required />
-            {error && <div className="alert error"><X size={16} />{error}</div>}
-            <button className="primary-button" disabled={staffLoading}>{staffLoading ? 'CONNEXION…' : 'SE CONNECTER'} <ArrowRight size={17} /></button>
-            <button type="button" className="back-link" onClick={() => { setPage('play'); window.history.pushState({}, '', '/') }}>← Retour à la roulette</button>
-          </form>
-        </main>
-      )}
-
-      {staff && page === 'staff' && (
-        <main className="staff-dashboard">
-          <div className="dashboard-heading">
-            <div><p className="eyebrow">PASTA GO · ESPACE ÉQUIPE</p><h1>Bonjour{staff.role === 'admin' ? ', administrateur' : ', équipe'}.</h1><p className="muted">{staff.email} · {staff.role === 'admin' ? 'Administrateur' : 'Caissier'}</p></div>
-            <span className="role-chip"><ShieldCheck size={15} /> {staff.role}</span>
-          </div>
-          {staff.role === 'admin' && (
-            <section className="stats-card">
-              <div className="section-title"><div><span className="eyebrow">VUE D'ENSEMBLE</span><h2>La roulette en chiffres</h2></div><button className="icon-button" onClick={loadStats} disabled={statsLoading}><RefreshCw size={17} /></button></div>
-              {statsLoading ? <p className="muted">Chargement…</p> : stats ? <div className="stats-grid"><div><strong>{stats.participants ?? 0}</strong><span>Participants</span></div><div><strong>{stats.available ?? 0}</strong><span>Cadeaux disponibles</span></div><div><strong>{stats.redeemed ?? 0}</strong><span>Cadeaux terminés</span></div></div> : <p className="muted">Actualisez pour charger les statistiques.</p>}
+              ) : (
+                <div className="client-card-layout">
+                  <div className="client-welcome"><span className="pg-kicker">YOUR PERSONAL LOYALTY CARD</span><h1>Salut, {card.first_name}<span>.</span></h1><p>Bienvenue dans le Pasta Go Loyalty Club.</p></div>
+                  {tiers.filter(t => Number(t.at) === count).map(t => <Celebration key={t.at} title={`Bravo ${card.first_name} !`} text={`${count}e commande : ${rewardLabel(t)}`} />)}
+                  {tiers.filter(t => Number(t.at) === count + 1).map(t => <p className="pg-alert pg-alert-success" key={t.at}>Votre prochaine commande vous offre {rewardLabel(t)} !</p>)}
+                  <div className="pg-panel loyalty-progress-panel">
+                    <div className="section-heading-row"><div><span className="pg-kicker">VOTRE PARCOURS</span><h2>Chaque commande compte.</h2></div><strong className="progress-count">{count}<small> / {cycleLength}</small></strong></div>
+                    <div className="pg-progress-track"><span style={{ width: `${Math.min(100, count / cycleLength * 100)}%` }} /></div>
+                    <div className="pg-stamps">{Array.from({ length: cycleLength }, (_, i) => { const order = i + 1; const reward = tiers.find(t => Number(t.at) === order); return <div className={`pg-stamp ${count >= order ? 'is-done' : reward ? 'is-reward' : ''}`} key={order}><div>{count >= order ? '✓' : reward ? reward.type === 'free_dish' ? 'FREE' : `${reward.percent}%` : order}</div><span>{reward ? 'CADEAU' : 'COMMANDE'}</span></div> })}</div>
+                  </div>
+                  <div className="client-details-grid">
+                    <div className="pg-panel qr-panel"><span className="pg-kicker">VOTRE QR CODE PERSONNEL</span><h2>À présenter en caisse.</h2><p>Scannez votre carte à chaque passage pour cumuler vos commandes.</p><div className="qr-container">{card.qr_code ? <QRCodeSVG value={card.qr_code} size={190} level="M" includeMargin={true} /> : <p>QR code indisponible. Contactez notre équipe.</p>}</div><span className="qr-footnote">CARTE PERSONNELLE PASTA GO</span></div>
+                    <div className="pg-panel rewards-panel"><span className="pg-kicker">VOS AVANTAGES</span><h2>Les récompenses à débloquer.</h2>{tiers.map((tier, index) => <div className="pg-reward-item" key={index}><span className="reward-icon"><Gift size={18} /></span><span><strong>{tier.type === 'free_dish' ? 'Un plat offert' : `${tier.percent}% de remise`}</strong><small>{tier.type === 'free_dish' ? 'Un plat au choix offert' : 'Sur toute la commande'} · Commande {tier.at}</small></span><b>#{tier.at}</b></div>)}<div className="history-block"><h3>Historique des commandes</h3>{card.orders?.length ? card.orders.map((order, index) => <div className="history-line" key={index}><span>Commande #{order.position}</span><time>{new Date(order.date).toLocaleDateString('fr-FR')}</time></div>) : <p>Aucune commande enregistrée.</p>}</div></div>
+                  </div>
+                  <button className="pg-button pg-button-quiet" type="button" onClick={handleClientLogout}><LogOut size={16} /> Se déconnecter</button>
+                </div>
+              )}
             </section>
           )}
-          <section className="redeem-card">
-            <span className="redeem-icon"><Ticket size={23} /></span>
-            <p className="eyebrow">VALIDATION EN CAISSE</p>
-            <h2>Vérifier un cadeau</h2>
-            <p className="muted">Saisissez le code communiqué par le client. La validation est enregistrée immédiatement.</p>
-            <form onSubmit={redeem}>
-              <label>Code cadeau</label>
-              <input value={giftCode} onChange={e => setGiftCode(e.target.value.toUpperCase())} placeholder="PG-XXXXXXXXXXXX" autoCapitalize="characters" />
-              {error && <div className="alert error"><X size={16} />{error}</div>}
-              {notice && <div className="alert success"><Check size={16} />{notice}</div>}
-              {giftResult && <div className="gift-result"><strong>{giftResult.reward_label}</strong><span>Utilisations : {giftResult.uses_count} / {giftResult.max_uses}</span><span>{giftResult.remaining_uses} restante(s)</span></div>}
-              <button className="primary-button" disabled={giftLoading}>{giftLoading ? 'VÉRIFICATION…' : 'VALIDER LE CADEAU'} <Check size={17} /></button>
-            </form>
+
+          {view === 'staffLogin' && <section className="login-screen"><div className="pg-panel login-panel"><div className="login-emblem"><ShieldCheck size={27} /></div><span className="pg-kicker">PASTA GO · TEAM ACCESS</span><h1>Accès équipe.</h1><p>Connectez-vous à votre espace de travail.</p><label className="pg-field"><span>Adresse e-mail</span><input type="email" autoComplete="username" placeholder="nom@pastago.tn" value={email} onChange={e => setEmail(e.target.value)} /></label><label className="pg-field"><span>Mot de passe</span><input type="password" autoComplete="current-password" placeholder="Votre mot de passe" value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <p className="pg-alert pg-alert-error" role="alert">{error}</p>}<button className="pg-button pg-button-primary pg-button-wide" type="button" onClick={handleStaffLogin} disabled={staffLoading}>{staffLoading ? 'CONNEXION…' : 'SE CONNECTER'}<ChevronRight size={18} /></button><button className="pg-text-button" type="button" onClick={handleForgotPassword} disabled={passwordResetLoading}>{passwordResetLoading ? 'ENVOI…' : 'Mot de passe oublié ?'}</button><button className="pg-button pg-button-quiet pg-button-wide" type="button" onClick={backToClient}><ArrowLeft size={16} /> Retour à la carte client</button></div></section>}
+
+          {view === 'passwordReset' && <section className="login-screen"><div className="pg-panel login-panel"><div className="login-emblem"><ShieldCheck size={27} /></div><span className="pg-kicker">PASTA GO · SÉCURITÉ</span><h1>Nouveau mot de passe.</h1><p>Choisissez un nouveau mot de passe pour votre compte personnel.</p><label className="pg-field"><span>Nouveau mot de passe</span><input type="password" autoComplete="new-password" placeholder="8 caractères minimum" value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label><label className="pg-field"><span>Confirmer le mot de passe</span><input type="password" autoComplete="new-password" placeholder="Répétez le mot de passe" value={confirmNewPassword} onChange={e => setConfirmNewPassword(e.target.value)} /></label>{error && <p className="pg-alert pg-alert-error" role="alert">{error}</p>}{success && <p className="pg-alert pg-alert-success" role="status">{success}</p>}<button className="pg-button pg-button-primary pg-button-wide" type="button" onClick={handleUpdatePassword} disabled={passwordResetLoading}>{passwordResetLoading ? 'ENREGISTREMENT…' : 'ENREGISTRER LE MOT DE PASSE'}</button></div></section>}
+          <footer className="public-footer"><span>PASTA GO · SOUSSE, TUNISIA</span><button type="button" onClick={() => { setError(''); setSuccess(''); setView('staffLogin') }}>ESPACE PERSONNEL</button></footer>
+        </div>
+      ) : (
+        <div className="staff-layout">
+          <aside className="staff-sidebar">
+            <div className="sidebar-brand"><span className="brand-mark"><Utensils size={21} strokeWidth={2.5} /></span><span className="brand-copy"><strong>PASTA GO<span>.</span></strong><small>STAFF WORKSPACE</small></span></div>
+            <div className="sidebar-restaurant"><span className="sidebar-restaurant-dot" /> SOUSSE · RESTAURANT</div>
+            <div className="sidebar-label">ESPACE DE TRAVAIL</div>
+            <nav className="staff-nav" aria-label="Navigation principale">
+              <button type="button" className={`staff-nav-item ${view === 'cashier' ? 'active' : ''}`} onClick={() => { setView('cashier'); setError(''); setSuccess('') }}><ScanLine size={18} /><span>Caisse & scan</span>{view === 'cashier' && <i />}</button>
+              {staff?.role === 'admin' && adminNav.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={`staff-nav-item ${view === 'admin' && adminSection === item.id ? 'active' : ''}`} onClick={() => { setAdminSection(item.id); setView('admin'); setError(''); setSuccess('') }}><Icon size={18} /><span>{item.label}</span>{view === 'admin' && adminSection === item.id && <i />}</button> })}
+            </nav>
+            <div className="sidebar-bottom"><div className="staff-user-card"><span className="staff-avatar">{(staff?.email || 'S').slice(0,1).toUpperCase()}</span><span><strong>{staff?.email || 'Équipe Pasta Go'}</strong><small>{staff?.role === 'admin' ? 'Administrateur' : 'Caissier'}</small></span></div><button className="sidebar-logout" type="button" onClick={handleStaffLogout}><LogOut size={17} /> Déconnexion</button></div>
+          </aside>
+          <section className="staff-main">
+            <header className="staff-topbar"><div><span className="pg-kicker">PASTA GO / {view === 'cashier' ? 'OPÉRATIONS' : 'ADMINISTRATION'}</span><h1>{pageTitle}</h1></div><div className="topbar-right"><span className="status-chip"><i /> Système opérationnel</span><span className="topbar-date">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div></header>
+            <div className="staff-content">
+              {view === 'admin' && staff?.role === 'admin' && <div className="admin-content-wrap"><AdminPlus supabase={supabase} activeTab={adminSection} onTabChange={setAdminSection} onBack={() => setView('cashier')} /></div>}
+              {view === 'cashier' && <div className="cashier-workspace">
+                <div className="cashier-intro-card"><div><span className="pg-kicker">POINT DE VENTE · PASTA GO</span><h2>Le service commence ici.</h2><p>Identifiez le client, vérifiez sa progression et validez sa commande.</p></div><div className="cashier-intro-icon"><ScanLine size={30} /></div></div>
+                {error && <p className="pg-alert pg-alert-error" role="alert">{error}</p>}{success && <p className="pg-alert pg-alert-success" role="status">{success}</p>}
+                {cashierCard && celebration && <Celebration title="Récompense débloquée !" text={`${cashierCard.first_name} : ${rewardLabel(celebration)}`} />}
+                {!cashierCard ? <div className="pg-panel scanner-panel"><div className="scanner-heading"><div className="scanner-icon"><ScanLine size={25} /></div><div><span className="pg-kicker">IDENTIFICATION CLIENT</span><h2>Scanner une carte fidélité</h2><p>Placez le QR code personnel du client dans le cadre de lecture.</p></div></div>{!scannerActive ? <button className="pg-button pg-button-primary" type="button" onClick={() => { setError(''); setSuccess(''); setScannerActive(true) }}><ScanLine size={18} /> DÉMARRER LE SCANNER</button> : <><div id="qr-reader" className="qr-reader" /><button className="pg-button pg-button-quiet" type="button" onClick={() => setScannerActive(false)}>ARRÊTER LE SCANNER</button></>}</div> : <div className="pg-panel cashier-client-panel"><div className="cashier-client-header"><div><span className="pg-kicker">CLIENT IDENTIFIÉ</span><h2>{cashierCard.first_name} {cashierCard.last_name}</h2><p>{cashierCard.phone || 'Carte fidélité Pasta Go'}</p></div><span className="verified-pill"><ShieldCheck size={15} /> Vérifié</span></div><div className="cashier-progress-summary"><div><span className="pg-kicker">PROGRESSION DU CYCLE</span><strong>{cashierCount}<small> / {cashierCycleLength}</small></strong></div><div className="pg-progress-track"><span style={{ width: `${Math.min(100, cashierCount / cashierCycleLength * 100)}%` }} /></div></div><div className="pg-stamps cashier-stamps">{Array.from({ length: cashierCycleLength }, (_, i) => { const order = i + 1; const reward = cashierTiers.find(t => Number(t.at) === order); return <div className={`pg-stamp ${cashierCount >= order ? 'is-done' : reward ? 'is-reward' : ''}`} key={order}><div>{cashierCount >= order ? '✓' : reward ? reward.type === 'free_dish' ? 'FREE' : `${reward.percent}%` : order}</div><span>{reward ? 'CADEAU' : 'COMMANDE'}</span></div> })}</div>{cashierTiers.filter(t => Number(t.at) === cashierCount + 1).map(t => <p className="pg-alert pg-alert-success" role="alert" key={t.at}><strong>Cette commande est la {t.at}e : appliquez {rewardLabel(t)}.</strong></p>)}<div className="cashier-form-grid"><label className="pg-field"><span>Numéro de ticket <small>(facultatif)</small></span><input id="ticket" type="text" placeholder="Référence de commande" value={ticket} onChange={e => setTicket(e.target.value)} /></label>{staff?.role === 'admin' && <label className="pg-field"><span>Motif de dérogation <small>(administrateur)</small></span><textarea id="reason" rows="3" maxLength={500} placeholder="Motif si une commande récente doit être exceptionnellement validée" value={reason} onChange={e => setReason(e.target.value)} /></label>}</div><div className="cashier-actions"><button className="pg-button pg-button-primary" type="button" onClick={handleAddOrder} disabled={orderLoading}>{orderLoading ? 'VALIDATION…' : 'VALIDER LA COMMANDE'}<ChevronRight size={18} /></button><button className="pg-button pg-button-quiet" type="button" onClick={() => { setCashierCard(null); setCelebration(null); setScannedQr(''); setTicket(''); setReason(''); setError(''); setSuccess('') }}><ScanLine size={16} /> SCANNER UN AUTRE CLIENT</button></div></div>}
+              </div>}
+            </div>
+            <footer className="staff-footer"><span>PASTA GO STAFF · VERSION FIDÉLITÉ</span><span>Accès sécurisé · {staff?.role === 'admin' ? 'Administrateur' : 'Caissier'}</span></footer>
           </section>
-          <p className="dashboard-foot"><CircleHelp size={15} /> Un cadeau mensuel peut être utilisé une fois tous les 7 jours, jusqu'à 4 fois.</p>
-        </main>
+        </div>
       )}
-    </div>
+    </main>
   )
 }
 
