@@ -230,9 +230,9 @@ function App() {
       const { data: token, error: registerError } = await supabase.rpc(
         'register_client',
         {
-          p_first_name: firstName.trim(),
+          p_first: firstName.trim(),
+          p_dob: birthDateISO,
           p_phone: phone.trim(),
-          p_date_of_birth: birthDateISO,
           p_consent: consent
         }
       )
